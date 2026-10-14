@@ -94,7 +94,7 @@ class AssignmentsModel {
 
     fun reset() { items = emptyList(); loading = true; error = null; filter = AssignFilter.TODO; running = false }
 
-    fun setRange(r: AssignRange) {
+    fun chooseRange(r: AssignRange) {
         range = r
         Prefs.plain.edit().putString("assignRange", r.key).apply()
     }
@@ -218,7 +218,7 @@ fun AssignmentsTabScreen(go: Go) {
                                 val on = model.range == r
                                 T(r.title, if (on) Color.Black else Theme.txt, 13, FontWeight.SemiBold,
                                     Modifier.clip(CircleShape).background(if (on) Theme.accent else Theme.surface2)
-                                        .clickable { model.setRange(r) }.padding(horizontal = 12.dp, vertical = 6.dp))
+                                        .clickable { model.chooseRange(r) }.padding(horizontal = 12.dp, vertical = 6.dp))
                             }
                         }
                     }
