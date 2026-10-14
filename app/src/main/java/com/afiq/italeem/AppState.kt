@@ -1,0 +1,109 @@
+package com.afiq.italeem
+
+import android.app.Application
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+val LocalApp = staticCompositionLocalOf<AppState> { error("AppState not provided") }
+
+class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
+    var loggedIn by mutableStateOf(MoodleAPI.token.isNotEmpty())
+        private set
+    var site by mutableStateOf<SiteInfo?>(if (MoodleAPI.token.isNotEmpty()) Prefs.loadSite() else null)
+        private set
+
+    // Browser sign-in state (shown on the login screen)
+    var loginBusy by mutableStateOf(false)
+    var loginError by mutableStateOf<String?>(null)
+
+    // Long-lived models owned by the root, like RootView's @StateObjects on iOS
+    val courses = CoursesModel()
+    val assignments = AssignmentsModel()
+    val notifs = NotifBadgeModel()
+    val browser: SiteBrowser by lazy { SiteBrowser(ctxApp) }
+
+    init {
+        if (loggedIn) viewModelScope.launch { refreshSite() }
+    }
+
+    suspend fun signIn(s: Session) {
+        MoodleAPI.token = s.token
+        MoodleAPI.privateToken = s.privateToken
+        try {
+            site = MoodleAPI.siteInfo().also { Prefs.saveSite(it) }
+        } catch (e: Exception) {
+            MoodleAPI.token = ""
+            MoodleAPI.privateToken = null
+            throw e
+        }
+        Prefs.saveSession(s)
+        loggedIn = true
+        SyncScheduler.schedule(ctxApp)
+    }
+
+    suspend fun refreshSite() {
+        try {
+            site = MoodleAPI.siteInfo().also { Prefs.saveSite(it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: APIError) {
+            if (e.isAuth) signOut()
+        } catch (e: Exception) { /* offline: keep cached session */ }
+    }
+
+    /** moodlemobile://token=... coming back from the browser sign-in */
+    fun handleAuthRedirect(uri: Uri) {
+        viewModelScope.launch {
+            loginBusy = true; loginError = null
+            try {
+                val s = MoodleAPI.parseAuthRedirect(uri)
+                    ?: throw APIError("The site didn't return a login token. Mobile access may be disabled on iTa'leem.")
+                signIn(s)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loginError = e.message
+            }
+            loginBusy = false
+        }
+    }
+
+    fun passwordSignIn(user: String, pass: String) {
+        viewModelScope.launch {
+            loginBusy = true; loginError = null
+            try {
+                signIn(MoodleAPI.passwordLogin(user, pass))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loginError = e.message
+            }
+            loginBusy = false
+        }
+    }
+
+    fun signOut() {
+        SyncScheduler.cancel(ctxApp)
+        Prefs.deleteSession()
+        Prefs.deleteSite()
+        MoodleAPI.token = ""
+        MoodleAPI.privateToken = null
+        SiteBrowser.wipeSession()
+        viewModelScope.launch { AttendanceStore.clear() }
+        courses.reset(); assignments.reset(); notifs.reset(); ChatStore.unread = 0
+        browser.resetForSignOut()
+        site = null
+        loggedIn = false
+        CookieManager.getInstance().removeAllCookies(null)
+        WebStorage.getInstance().deleteAllData()
+    }
+}

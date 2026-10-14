@@ -1,0 +1,541 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+
+package com.afiq.italeem
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.text.Normalizer
+import java.util.Locale
+import kotlin.math.ceil
+
+// MARK: - My courses
+
+enum class CourseFilter(val label: String, val classification: String) {
+    ALL("All", "all"), INPROGRESS("In progress", "inprogress"), FUTURE("Future", "future"),
+    PAST("Past", "past"), FAVOURITES("Starred", "favourites"), HIDDEN("Removed from view", "hidden")
+}
+
+class CoursesModel {
+    var filter by mutableStateOf(CourseFilter.ALL)
+    var courses by mutableStateOf<List<Course>>(emptyList())
+    val favOverride = mutableStateMapOf<Int, Boolean>()
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var allCourses by mutableStateOf<List<Course>>(emptyList())   // every enrolled course, used for search suggestions
+
+    fun reset() { filter = CourseFilter.ALL; courses = emptyList(); allCourses = emptyList(); favOverride.clear(); error = null }
+
+    private suspend fun fetch(cls: String): CourseList =
+        MoodleAPI.call("core_course_get_enrolled_courses_by_timeline_classification",
+            mapOf("classification" to cls, "limit" to 0, "offset" to 0, "sort" to "fullname"))
+
+    suspend fun load() {
+        loading = true; error = null
+        try {
+            var list = fetch(filter.classification).courses
+            if (filter == CourseFilter.HIDDEN && list.isEmpty()) {
+                val a = tryOrNull { fetch("allincludinghidden") }
+                val b = tryOrNull { fetch("all") }
+                if (a != null && b != null) {
+                    val visible = b.courses.map { it.id }.toSet()
+                    list = a.courses.filter { it.id !in visible }
+                }
+            }
+            courses = list
+            favOverride.clear()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message
+        }
+        loading = false
+    }
+
+    // All enrolled courses, loaded once in the background to power the search suggestions
+    suspend fun loadAll() { tryOrNull { fetch("all") }?.let { allCourses = it.courses } }
+
+    // Star / unstar. Updates the card immediately and rolls back if Moodle refuses.
+    suspend fun toggleStar(c: Course) {
+        val now = !(favOverride[c.id] ?: c.isfavourite ?: false)
+        favOverride[c.id] = now
+        try {
+            MoodleAPI.setFavourite(c.id, now)
+            if (filter == CourseFilter.FAVOURITES && !now) courses = courses.filter { it.id != c.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            favOverride[c.id] = !now
+            error = e.message
+        }
+    }
+
+    // "Removed from view" = Moodle's own hide-course preference, so it also applies on the website.
+    suspend fun toggleHide(c: Course, userid: Int) {
+        val hide = filter != CourseFilter.HIDDEN
+        try {
+            MoodleAPI.setHidden(c.id, hide, userid)
+            courses = courses.filter { it.id != c.id }
+            if (hide) allCourses = allCourses.filter { it.id != c.id } else loadAll()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message
+        }
+    }
+}
+
+private fun fold(s: String) =
+    Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+
+// 0 = every typed word starts a word in the course name, 1 = just contained somewhere, null = no match
+private fun rank(c: Course, q: String): Int? {
+    val words = q.split(" ").filter { it.isNotEmpty() }
+    if (words.isEmpty()) return 0
+    val hay = fold(c.fullname + " " + (c.shortname ?: ""))
+    val hayWords = hay.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    var prefixAll = true
+    for (w in words) {
+        val f = fold(w)
+        if (hayWords.none { it.startsWith(f) }) prefixAll = false
+        if (!hay.contains(f)) return null
+    }
+    return if (prefixAll) 0 else 1
+}
+
+@Composable
+fun CoursesScreen(go: Go) {
+    val app = LocalApp.current
+    val m = app.courses
+    val focus = LocalFocusManager.current
+    var query by remember { mutableStateOf("") }
+    var searchFocused by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val cleanQuery = query.trim()
+    val suggestions = remember(cleanQuery, m.allCourses, m.courses) {
+        if (cleanQuery.isEmpty()) emptyList() else {
+            val pool = (m.allCourses + m.courses).distinctBy { it.id }
+            pool.mapNotNull { c -> rank(c, cleanQuery)?.let { c to it } }
+                .sortedWith(compareBy({ it.second }, { it.first.fullname })).take(5).map { it.first }
+        }
+    }
+    val visible = if (cleanQuery.isEmpty()) m.courses else m.courses.filter { rank(it, cleanQuery) != null }
+    val firstTwoNames = (app.site?.fullname ?: "").split(" ").filter { it.isNotEmpty() }.take(2)
+        .joinToString(" ") { w -> if (w == w.uppercase()) w.take(1) + w.drop(1).lowercase() else w }
+
+    fun openFromSearch(c: Course) {
+        focus.clearFocus(); query = ""
+        go(CourseRoute(c.id, c.shortname ?: c.fullname))
+    }
+
+    LaunchedEffect(m.filter) { m.load() }
+    LaunchedEffect(Unit) { m.loadAll() }
+
+    Refreshable(onRefresh = { m.load(); m.loadAll() }, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+                        T("Hello,", Theme.muted, 20)
+                        T(firstTwoNames, Theme.accent, 20, FontWeight.SemiBold)
+                    }
+                    MessagesButton { go(ChatsRoute) }
+                }
+            }
+            item {
+                // search bar
+                AppField(
+                    value = query, onChange = { query = it }, placeholder = "Search my courses",
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { searchFocused = it.isFocused },
+                    keyboard = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
+                    keyboardActions = KeyboardActions(onSearch = { suggestions.firstOrNull()?.let { openFromSearch(it) } })
+                )
+            }
+            if (searchFocused && suggestions.isNotEmpty()) item {
+                Column(Modifier.fillMaxWidth().glowCard()) {
+                    for (c in suggestions) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { openFromSearch(c) }.bottomLine().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Filled.Book, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                T(c.fullname)
+                                if (!c.shortname.isNullOrEmpty()) T(c.shortname, Theme.muted, 12)
+                            }
+                            Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+            item { TextTabs(CourseFilter.values().toList(), m.filter, { it.label }, { m.filter = it }) }
+            m.error?.let { e -> item { T(e, Theme.muted, 13) } }
+
+            items(visible, key = { it.id }) { c ->
+                val starred = m.favOverride[c.id] ?: c.isfavourite ?: false
+                Box {
+                    Box(Modifier.combinedClickable(
+                        onClick = { go(CourseRoute(c.id, c.shortname ?: c.fullname)) },
+                        onLongClick = { menuFor = c.id }
+                    )) { CourseCard(c) }
+                    if (m.filter == CourseFilter.HIDDEN) {
+                        Row(
+                            Modifier.align(Alignment.TopEnd).padding(10.dp).clip(CircleShape).background(Theme.accent)
+                                .clickable { scope.launch { m.toggleHide(c, app.site?.userid ?: 0) } }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Filled.Visibility, null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                            T("Show again", Color.Black, 13, FontWeight.SemiBold)
+                        }
+                    } else {
+                        IconButton(
+                            onClick = { scope.launch { m.toggleStar(c) } },
+                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                        ) {
+                            Icon(if (starred) Icons.Filled.Star else Icons.Filled.StarBorder, if (starred) "Unstar" else "Star",
+                                tint = if (starred) Theme.accent else Color.White.copy(alpha = 0.85f))
+                        }
+                    }
+                    DropdownMenu(expanded = menuFor == c.id, onDismissRequest = { menuFor = null }, containerColor = Theme.surface2) {
+                        DropdownMenuItem(
+                            text = { T(if (starred) "Unstar" else "Star") },
+                            leadingIcon = { Icon(if (starred) Icons.Filled.StarBorder else Icons.Filled.Star, null, tint = Theme.accent) },
+                            onClick = { menuFor = null; scope.launch { m.toggleStar(c) } }
+                        )
+                        DropdownMenuItem(
+                            text = { T(if (m.filter == CourseFilter.HIDDEN) "Show again" else "Remove from view") },
+                            leadingIcon = {
+                                Icon(if (m.filter == CourseFilter.HIDDEN) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                    null, tint = Theme.accent)
+                            },
+                            onClick = { menuFor = null; scope.launch { m.toggleHide(c, app.site?.userid ?: 0) } }
+                        )
+                    }
+                }
+            }
+            if (!m.loading && visible.isEmpty() && m.error == null) item {
+                T(if (cleanQuery.isEmpty()) "No courses here." else "No courses match \u201C$cleanQuery\u201D.", Theme.muted)
+            }
+            if (m.loading) item { Spinner() }
+        }
+    }
+}
+
+@Composable
+fun CourseCard(course: Course) {
+    Column(Modifier.fillMaxWidth().glowCard()) {
+        val img = course.courseimage
+        Box(Modifier.fillMaxWidth().height(110.dp)) {
+            if (img != null && img.startsWith("http") && !img.lowercase().contains(".svg")) {
+                SubcomposeAsyncImage(
+                    model = MoodleAPI.fileURL(img), contentDescription = null,
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                    colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(0.8f, 0.8f, 0.8f, 1f) }),
+                    loading = { DefaultCover(course) }, error = { DefaultCover(course) }
+                )
+            } else DefaultCover(course)
+        }
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            T(course.fullname, Theme.txt, 15, FontWeight.SemiBold)
+            course.progress?.let { p ->
+                LinearProgressIndicator(progress = { (p / 100).toFloat().coerceIn(0f, 1f) }, color = Theme.accent,
+                    trackColor = Theme.line, modifier = Modifier.fillMaxWidth())
+                T("${p.toInt()}% complete", Theme.muted, 12)
+            }
+        }
+    }
+}
+
+// Used when a course has no (usable) image: a dark tonal gradient picked per course
+private val palettes = listOf(
+    0xFF1B1712 to 0xFF3A2F22, 0xFF14181C to 0xFF2C3A46, 0xFF1A1417 to 0xFF3D2A33,
+    0xFF121A16 to 0xFF263B2F, 0xFF181510 to 0xFF4A3A22, 0xFF15151C to 0xFF302F4A
+)
+
+@Composable
+fun DefaultCover(course: Course) {
+    val p = palettes[Math.abs(course.id) % palettes.size]
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(p.first), Color(p.second))))) {
+        Icon(Icons.Filled.Book, null, tint = Theme.accent.copy(alpha = 0.14f),
+            modifier = Modifier.align(Alignment.TopEnd).padding(14.dp).size(64.dp))
+        T(course.shortname ?: "", Theme.accent.copy(alpha = 0.9f), 22, FontWeight.Bold,
+            Modifier.align(Alignment.BottomStart).padding(14.dp), maxLines = 1)
+    }
+}
+
+// MARK: - Alerts
+
+// Unread-notification count shown on the Alerts tab icon
+class NotifBadgeModel {
+    var count by mutableIntStateOf(0)
+    fun reset() { count = 0 }
+
+    suspend fun refresh(uid: Int) {
+        try {
+            count = MoodleAPI.call<Int>("message_popup_get_unread_popup_notification_count", mapOf("useridto" to uid))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Site doesn't expose the count function: count unread items in the list instead
+            tryOrNull { MoodleAPI.call<NotifResp>("message_popup_get_popup_notifications", mapOf("useridto" to uid)) }
+                ?.let { r -> count = r.notifications.count { it.read != true } }
+        }
+    }
+}
+
+@Composable
+fun TabTitle(title: String, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(title, Theme.txt, 20, FontWeight.SemiBold, Modifier.weight(1f))
+        actions()
+    }
+}
+
+@Composable
+fun AlertsScreen(go: Go) {
+    val app = LocalApp.current
+    val badge = app.notifs
+    val uid = app.site?.userid ?: 0
+    var items by remember { mutableStateOf<List<Notif>>(emptyList()) }
+    val readIds = remember { mutableStateListOf<Int>() }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun isRead(n: Notif) = n.read == true || n.id in readIds
+    val unread = items.count { !isRead(it) }
+
+    suspend fun load() {
+        if (app.site?.userid == null) { loading = false; return }
+        try {
+            items = MoodleAPI.call<NotifResp>("message_popup_get_popup_notifications", mapOf("useridto" to uid)).notifications
+            badge.refresh(uid)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = e.message }
+        loading = false
+    }
+
+    // Opening a notification marks it read (on the server too), so the tab badge goes down
+    suspend fun markRead(n: Notif) {
+        if (isRead(n)) return
+        readIds.add(n.id)
+        badge.count = maxOf(badge.count - 1, 0)
+        tryOrNull { MoodleAPI.raw("core_message_mark_notification_read", mapOf("notificationid" to n.id)) }
+    }
+
+    suspend fun markAllRead() {
+        items.forEach { readIds.add(it.id) }
+        badge.count = 0
+        tryOrNull { MoodleAPI.raw("core_message_mark_all_notifications_as_read", mapOf("useridto" to uid)) }
+    }
+
+    LaunchedEffect(uid) { load() }
+
+    Column(Modifier.fillMaxSize()) {
+        TabTitle("Notifications") {
+            if (unread > 0) T("Mark all read", Theme.accent, 15,
+                modifier = Modifier.clickable { scope.launch { markAllRead() } }.padding(8.dp))
+        }
+        Refreshable(onRefresh = { load() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                error?.let { e -> item { T(e, Theme.muted, 13) } }
+                items(items, key = { it.id }) { n ->
+                    val r = isRead(n)
+                    Column(
+                        Modifier.fillMaxWidth().glowCard().background(if (r) Theme.bg else Theme.surface2)
+                            .clickable {
+                                scope.launch { markRead(n) }
+                                n.contexturl?.takeIf { it.isNotEmpty() }?.let { go(WebRoute(it, n.subject ?: "Notification")) }
+                            }.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        T(n.subject ?: "Notification", Theme.txt, 15, if (r) FontWeight.Normal else FontWeight.SemiBold)
+                        n.smallmessage?.takeIf { it.isNotEmpty() }?.let { T(it.plainText, Theme.muted, 12, maxLines = 3) }
+                        T(fmt(n.timecreated), Theme.muted, 11)
+                    }
+                }
+                if (loading) item { Spinner() }
+                else if (items.isEmpty() && error == null) item { T("You have no notifications", Theme.muted) }
+            }
+        }
+    }
+}
+
+// MARK: - Profile
+
+@Composable
+fun ProfileScreen() {
+    val app = LocalApp.current
+    Column(Modifier.fillMaxSize()) {
+        TabTitle("Profile")
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            app.site?.userpictureurl?.takeIf { it.isNotEmpty() }?.let {
+                AsyncImage(MoodleAPI.fileURL(it), null, Modifier.size(96.dp).clip(CircleShape).background(Theme.surface2),
+                    contentScale = ContentScale.Crop)
+            }
+            T(app.site?.fullname ?: "", Theme.txt, 20, FontWeight.SemiBold)
+            T(app.site?.sitename ?: "iTa'leem", Theme.muted)
+
+            FinalExamCalculator(Modifier.padding(top = 6.dp))
+
+            QuietButton("Sign out", Tone.red.copy(alpha = 0.85f), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                app.signOut()
+            }
+        }
+    }
+}
+
+// MARK: - Final exam calculator
+
+private enum class Weight { SIXTY, FIFTY, CUSTOM }
+private class GradeRow(val letter: String, val threshold: Double, val remark: String)
+
+// Lowest grade shown is B-
+private val grades = listOf(
+    GradeRow("A", 80.0, "Excellent"), GradeRow("A-", 75.0, "Extremely Good"), GradeRow("B+", 70.0, "Very Good"),
+    GradeRow("B", 65.0, "Good"), GradeRow("B-", 60.0, "Fairly Good")
+)
+
+private fun cleanNum(v: Double): String {
+    val r = Math.round(v * 100) / 100.0
+    return if (r == Math.rint(r)) r.toInt().toString() else String.format(Locale.US, "%.2f", r).trimEnd('0')
+}
+
+@Composable
+fun FinalExamCalculator(modifier: Modifier = Modifier) {
+    var weight by remember { mutableStateOf(Weight.SIXTY) }
+    var customText by remember { mutableStateOf("") }
+    var camsText by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+
+    fun number(s: String) = s.trim().replace(",", ".").toDoubleOrNull()
+    val camsTotal: Double? = when (weight) {
+        Weight.SIXTY -> 60.0
+        Weight.FIFTY -> 50.0
+        Weight.CUSTOM -> number(customText)?.takeIf { it > 0 && it < 100 }
+    }
+    val examTotal = camsTotal?.let { 100 - it }
+    val cams = number(camsText)
+    val customInvalid = weight == Weight.CUSTOM && customText.isNotEmpty() && camsTotal == null
+    val camsInvalid = if (cams != null && camsTotal != null) (cams < 0 || cams > camsTotal)
+                      else camsText.isNotEmpty() && cams == null
+    val ready = camsTotal != null && cams != null && !camsInvalid
+
+    Column(modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Filled.Calculate, null, tint = Theme.accent)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                T("Final exam calculator", Theme.txt, 17, FontWeight.SemiBold)
+                T("Marks needed for each grade", Theme.muted, 12)
+            }
+            IconButton({ focus.clearFocus() }) { Icon(Icons.Filled.KeyboardHide, "Hide keyboard", tint = Theme.accent) }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            T("CAMS is out of", Theme.muted, 12, FontWeight.Medium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("60", weight == Weight.SIXTY, Modifier.weight(1f)) { weight = Weight.SIXTY; focus.clearFocus() }
+                Chip("50", weight == Weight.FIFTY, Modifier.weight(1f)) { weight = Weight.FIFTY; focus.clearFocus() }
+                Chip("Custom", weight == Weight.CUSTOM, Modifier.weight(1f)) { weight = Weight.CUSTOM; focus.clearFocus() }
+            }
+        }
+
+        if (weight == Weight.CUSTOM) CalcInput("CAMS total", "marks", "e.g. 70", customText, { customText = it }, customInvalid)
+        CalcInput("Your CAMS mark", camsTotal?.let { "/ ${cleanNum(it)}" } ?: "/ ?", "0", camsText, { camsText = it }, camsInvalid)
+
+        if (customInvalid) T("CAMS total must be between 1 and 99.", Tone.red.copy(alpha = 0.85f), 13)
+        else if (camsInvalid && camsTotal != null) T("CAMS mark must be between 0 and ${cleanNum(camsTotal)}.", Tone.red.copy(alpha = 0.85f), 13)
+
+        HorizontalDivider(color = Theme.line)
+
+        if (ready && cams != null && examTotal != null) {
+            Column {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Theme.titleBar)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    T("Grade", Theme.muted, 12, FontWeight.Medium, Modifier.width(56.dp))
+                    T("Remark", Theme.muted, 12, FontWeight.Medium, Modifier.weight(1f))
+                    T("Exam needed (/${cleanNum(examTotal)})", Theme.muted, 12, FontWeight.Medium)
+                }
+                grades.forEachIndexed { i, g ->
+                    val needed = ceil((g.threshold - cams) * 100) / 100
+                    Row(Modifier.fillMaxWidth().then(if (i < grades.size - 1) Modifier.bottomLine() else Modifier)
+                        .padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        T(g.letter, Theme.accent, 17, FontWeight.SemiBold, Modifier.width(56.dp))
+                        T(g.remark, Theme.muted, 13, modifier = Modifier.weight(1f))
+                        if (needed <= 0) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Filled.CheckCircle, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
+                                T("Secured", Theme.accent, 15, FontWeight.SemiBold)
+                            }
+                        } else if (needed > examTotal) {
+                            T("Not achievable", Tone.red.copy(alpha = 0.8f), 15)
+                        } else {
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                T("${cleanNum(needed / examTotal * 100)}%", Theme.txt, 15, FontWeight.SemiBold)
+                                T("${cleanNum(needed)} / ${cleanNum(examTotal)}", Theme.muted, 11)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            T("Enter your CAMS mark to see what you need in the final exam.", Theme.muted, 13)
+        }
+    }
+}
+
+@Composable
+private fun CalcInput(title: String, suffix: String, placeholder: String, value: String, onChange: (String) -> Unit, invalid: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        T(title, Theme.muted, 12, FontWeight.Medium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppField(value, onChange, placeholder, Modifier.weight(1f),
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal), invalid = invalid,
+                container = Theme.surface2, shape = RoundedCornerShape(10.dp))
+            T(suffix, Theme.muted, 15)
+        }
+    }
+}

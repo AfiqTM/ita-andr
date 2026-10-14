@@ -1,0 +1,600 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.afiq.italeem
+
+import android.net.Uri
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.Serializable
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+// MARK: - Attendance model
+
+enum class AttKind(val label: String) {
+    PRESENT("Present"), LATE("Late"), EXCUSED("Excused"), ABSENT("Absent"), PENDING("Not taken"), OTHER("Other");
+
+    val color: Color
+        get() = when (this) {
+            PRESENT -> Tone.green
+            LATE -> Tone.amber
+            EXCUSED -> Tone.blue
+            ABSENT -> Tone.red
+            PENDING, OTHER -> Theme.muted
+        }
+
+    companion object {
+        fun from(status: String): AttKind {
+            val t = status.lowercase().trim()
+            if (t.isEmpty() || t == "?" || t.contains("not taken") || t.contains("unknown")) return PENDING
+            if (t.contains("absent") || t == "a") return ABSENT
+            if (t.contains("excus") || t == "e") return EXCUSED
+            if (t.contains("late") || t == "l") return LATE
+            if (t.contains("present") || t == "p") return PRESENT
+            return OTHER
+        }
+    }
+}
+
+class AttRecord(
+    val date: String, val time: String, val desc: String, val status: String,
+    val points: String, val remarks: String, val kind: AttKind
+)
+
+class AttSummary {
+    val rows = mutableListOf<Pair<String, String>>()
+    var points: String? = null
+    val records = mutableListOf<AttRecord>()
+
+    // Maximum possible attendance (what you'd finish on if you attend every remaining session)
+    var maxPercent: String? = null      // "96.7%"
+    var maxPoints: String? = null       // "58 / 60"
+    var total: Int? = null              // total number of sessions in the course
+    var taken: Int? = null              // sessions already taken
+    var earned: Double? = null          // points over taken sessions (numerator)
+    var possible: Double? = null        // points over taken sessions (denominator)
+    var sample = ""                     // text around the summary on the page, shown under "Details" when something is missing
+
+    fun count(k: AttKind) = records.count { it.kind == k }
+
+    private fun num(v: Double): String =
+        if (v == Math.rint(v)) v.toInt().toString() else String.format(Locale.US, "%.1f", v)
+
+    val maxPercentValue: Double?
+        get() = maxPercent?.replace("%", "")?.trim()?.toDoubleOrNull()
+
+    /** Takes the totals (not the session rows) from another copy of the page */
+    fun mergeMax(o: AttSummary) {
+        if (maxPercent == null) { maxPercent = o.maxPercent; maxPoints = o.maxPoints }
+        if (sample.isEmpty()) sample = o.sample
+        total = total ?: o.total
+        taken = taken ?: o.taken
+        earned = earned ?: o.earned
+        possible = possible ?: o.possible
+    }
+
+    /** If the page doesn't state the maximum, work it out: max = points earned + remaining sessions x points per session */
+    fun fillMax() {
+        if (earned == null || possible == null) {
+            var e = 0.0; var p = 0.0; var n = 0
+            for (r in records) {
+                if (r.kind == AttKind.PENDING) continue
+                val parts = r.points.split("/").map { it.trim().toDoubleOrNull() }
+                val a = parts.getOrNull(0); val b = parts.getOrNull(1)
+                if (parts.size == 2 && a != null && b != null) { e += a; p += b; n++ }
+            }
+            if (n > 0) { earned = e; possible = p; taken = taken ?: n }
+        }
+        val total = total; val taken = taken; val e = earned; val p = possible
+        if (maxPercent != null || total == null || taken == null || taken <= 0 || total < taken ||
+            e == null || p == null || p <= 0) return
+        val per = p / taken
+        val maxPts = e + (total - taken) * per
+        val allPts = total * per
+        maxPoints = "${num(maxPts)} / ${num(allPts)}"
+        maxPercent = String.format(Locale.US, "%.1f%%", maxPts / allPts * 100)
+    }
+
+    /** How many of the remaining sessions can still be missed while the final result stays at or above the limit.
+     *  Negative = even perfect attendance from now on can't reach the limit. null = not enough data. */
+    fun absencesLeft(limit: Double = LIMIT_PERCENT): Int? {
+        val total = total ?: return null
+        if (total <= 0) return null
+        var ratio: Double? = null
+        maxPoints?.let { mp ->
+            val parts = mp.split("/").map { it.trim().toDoubleOrNull() }
+            val a = parts.getOrNull(0); val b = parts.getOrNull(1)
+            if (parts.size == 2 && a != null && b != null && b > 0) ratio = a / b
+        }
+        if (ratio == null) maxPercentValue?.let { ratio = it / 100 }
+        val r = ratio ?: return null
+        val slack = (r - limit / 100) * total.toDouble()      // sessions' worth of points above the limit
+        if (slack < -1e-6) return -1
+        var k = floor(slack + 1e-6).toInt()
+        val taken = taken
+        if (taken != null && total >= taken) k = min(k, total - taken)
+        return k
+    }
+
+    companion object { const val LIMIT_PERCENT = 80.0 }
+}
+
+// MARK: - Parsing the website's attendance page
+
+private fun groups(pattern: String, s: String, opts: Set<RegexOption> = setOf(RegexOption.IGNORE_CASE)): List<List<String>> =
+    Regex(pattern, opts).findAll(s).map { it.groupValues.drop(1) }.toList()
+
+private fun strip(s: String): String =
+    s.replace(Regex("<[^>]+>"), " ").decodedEntities.replace(Regex("\\s+"), " ").trim()
+
+private val yearRe = Regex("\\b(19|20)\\d{2}\\b")
+private fun hasYear(s: String) = yearRe.containsMatchIn(s)
+
+// "Mon 5Oct 2026 9AM - 11AM" -> ("Mon 5Oct 2026", "9AM - 11AM")
+private fun splitDate(s: String): Pair<String, String> {
+    val m = Regex("\\d{1,2}(:\\d{2})?\\s*[AaPp][Mm]|\\d{1,2}:\\d{2}").find(s)
+    if (m != null) {
+        val d = s.substring(0, m.range.first).trim()
+        val t = s.substring(m.range.first).trim()
+        return if (d.isEmpty()) s to "" else d to t
+    }
+    return s to ""
+}
+
+fun parseAttendance(html: String): AttSummary {
+    val cleaned = html.replace(Regex("<script[\\s\\S]*?</script>|<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
+    val text = strip(cleaned)
+    val sum = AttSummary()
+    val si = text.indexOf("sessions", ignoreCase = true)
+    if (si >= 0) sum.sample = text.substring(maxOf(0, si - 80), minOf(text.length, si + 420))
+
+    for (g in groups("(?<![Pp]ossible\\s)(Percentage[^%\\d]{0,60}?)([\\d.]+)\\s*%", text).take(3)) {
+        val label = g[0].trim { it == ':' || it == ' ' || it.isWhitespace() }
+        sum.rows.add(label to (g[1] + "%"))
+    }
+    groups("Points[^\\d]{0,60}?([\\d.]+)\\s*/\\s*([\\d.]+)", text).firstOrNull()?.let {
+        sum.points = "${it[0]} / ${it[1]} points"
+    }
+    groups("Taken sessions[\\s:]*(\\d+)", text).firstOrNull()?.let { sum.taken = it[0].toIntOrNull() }
+    groups("Total number of sessions[\\s:]*(\\d+)", text).firstOrNull()?.let { sum.total = it[0].toIntOrNull() }
+    groups("Points over taken sessions[\\s:]*([\\d.]+)\\s*/\\s*([\\d.]+)", text).firstOrNull()?.let {
+        sum.earned = it[0].toDoubleOrNull(); sum.possible = it[1].toDoubleOrNull()
+    }
+    groups("Maximum possible points[\\s:]*([\\d.]+)\\s*/\\s*([\\d.]+)", text).firstOrNull()?.let {
+        sum.maxPoints = "${it[0]} / ${it[1]}"
+    }
+    groups("Maximum possible percentage[\\s:]*([\\d.]+)\\s*%", text).firstOrNull()?.let {
+        sum.maxPercent = it[0] + "%"
+    }
+
+    // Session table: columns are found from the header row (Date / Description / Status / Points / Remarks);
+    // if there is no usable header the cells are recognised by their content instead.
+    val pointsRe = Regex("^[\\d.]+\\s*/\\s*[\\d.]+$")
+    for (table in groups("<table[^>]*>([\\s\\S]*?)</table>", cleaned)) {
+        var map = mutableMapOf<String, Int>()
+        for (tr in groups("<tr[^>]*>([\\s\\S]*?)</tr>", table[0])) {
+            val rawCells = groups("<t([dh])[^>]*>([\\s\\S]*?)</t[dh]>", tr[0])
+            val cells = rawCells.map { strip(it[1]) }
+            if (cells.isEmpty()) continue
+
+            if (rawCells.all { it[0].lowercase() == "h" }) {
+                map = mutableMapOf()
+                for ((i, c) in cells.withIndex()) {
+                    val l = c.lowercase()
+                    if (map["date"] == null && (l.contains("date") || l == "time")) map["date"] = i
+                    else if (l.contains("description")) map["desc"] = i
+                    else if (l.contains("status")) map["status"] = i
+                    else if (l.contains("point")) map["points"] = i
+                    else if (l.contains("remark")) map["remarks"] = i
+                }
+                continue
+            }
+
+            val dIdx = map["date"] ?: cells.indexOfFirst { hasYear(it) }.takeIf { it >= 0 }
+            if (cells.size < 3 || dIdx == null || dIdx >= cells.size || !hasYear(cells[dIdx])) continue
+
+            fun cell(k: String): String {
+                val i = map[k] ?: return ""
+                return if (i < cells.size) cells[i] else ""
+            }
+            var status = cell("status")
+            if (map["status"] == null) {
+                status = cells.firstOrNull {
+                    !hasYear(it) && it.isNotEmpty() && AttKind.from(it) != AttKind.PENDING && AttKind.from(it) != AttKind.OTHER
+                } ?: ""
+                if (status.isEmpty() && cells.contains("?")) status = "?"
+            }
+            var points = cell("points")
+            if (map["points"] == null) points = cells.firstOrNull { pointsRe.matches(it) } ?: ""
+            val (d, t) = splitDate(cells[dIdx])
+            sum.records.add(AttRecord(d, t, cell("desc"), status, points, cell("remarks"), AttKind.from(status)))
+        }
+    }
+
+    // No percentage on the page: work one out from the sessions
+    if (sum.rows.isEmpty() && sum.records.isNotEmpty()) {
+        val attended = sum.count(AttKind.PRESENT) + sum.count(AttKind.LATE) + sum.count(AttKind.EXCUSED)
+        val taken = attended + sum.count(AttKind.ABSENT)
+        if (taken > 0) sum.rows.add("Attended (calculated)" to String.format(Locale.US, "%.1f%%", attended * 100.0 / taken))
+    }
+    return sum
+}
+
+/** The same attendance page URL with a different `view=` value (null = the page's default view). */
+fun withView(url: String, view: String?): String {
+    val u = Uri.parse(url)
+    val b = u.buildUpon().clearQuery()
+    for (n in u.queryParameterNames) if (n != "view") for (v in u.getQueryParameters(n)) b.appendQueryParameter(n, v)
+    if (view != null) b.appendQueryParameter("view", view)
+    return b.build().toString()
+}
+
+// MARK: - Widget data (written by the app, read by the home-screen widget)
+
+@Serializable data class AttendanceItem(val id: Int, val name: String, val percent: Double)
+@Serializable data class AttendanceSnapshot(val items: List<AttendanceItem>, val updated: Long) {
+    companion object {
+        val sample = AttendanceSnapshot(listOf(
+            AttendanceItem(1, "Digital Embedded Systems", 90.0),
+            AttendanceItem(2, "Software Engineering", 96.7),
+            AttendanceItem(3, "Computer Networks", 85.0)
+        ), System.currentTimeMillis())
+    }
+}
+
+fun formatPercent(p: Double): String {
+    val r = (p * 10).roundToInt() / 10.0
+    return if (r == Math.rint(r)) "${r.toInt()}%" else String.format(Locale.US, "%.1f%%", r)
+}
+
+object AttendanceStore {
+    private fun file(): File = File(Prefs.appContext.filesDir, "attendance.json")
+
+    suspend fun save(s: AttendanceSnapshot) {
+        tryOrNull { file().writeText(AppJson.encodeToString(AttendanceSnapshot.serializer(), s)) }
+        com.afiq.italeem.widget.AttendanceWidget.refreshAll()
+    }
+
+    fun load(): AttendanceSnapshot? = tryOrNull {
+        val f = file()
+        if (f.exists()) AppJson.decodeFromString(AttendanceSnapshot.serializer(), f.readText()) else null
+    }
+
+    suspend fun clear() {
+        tryOrNull { file().delete() }
+        com.afiq.italeem.widget.AttendanceWidget.refreshAll()
+    }
+}
+
+// MARK: - Background sync: maximum possible attendance of every in-progress subject, handed to the widget
+
+object AttendanceSync {
+    private val running = AtomicBoolean(false)
+    @Volatile private var lastRun = 0L
+
+    /** "Digital Embedded Systems (INFO 3411) Sec 1" -> "Digital Embedded Systems" */
+    private fun cleanName(s: String): String {
+        var t = s.replace(Regex("\\s*[\\(\\[][^\\)\\]]*[\\)\\]]"), "")
+        t = t.replace(Regex("\\s+"), " ")
+        t = t.trim { it in " -\u2013\u2014:," }
+        return t.ifEmpty { s }
+    }
+
+    // 1) Token only (no cookies, no auto-login key): the same call the official app uses.
+    private suspend fun tokenMaxPercent(m: Module, courseId: Int, uid: Int): Double? {
+        val h = MoodleAPI.attendanceMobileContent(m.id, courseId, uid) ?: return null
+        val s = parseAttendance(h)
+        s.fillMax()
+        return s.maxPercentValue
+    }
+
+    // 2) Fallback: the website page, using only the existing web session. Background sync must NEVER request an
+    //    auto-login key (allowAutologin = false), otherwise it uses up Moodle's one-key-per-6-minutes allowance.
+    private suspend fun webMaxPercent(m: Module, uid: Int): Double? {
+        val base = m.url?.takeIf { it.isNotEmpty() } ?: return null
+        var merged: AttSummary? = null
+        for (v in listOf("4", "5", null)) {
+            val html = MoodleAPI.fetchHTML(withView(base, v), uid, allowAutologin = false)
+            if (html == null) {
+                if (merged == null) return null   // not signed in on the web: don't keep trying
+                continue
+            }
+            val p = parseAttendance(html)
+            if (merged == null) merged = p else merged.mergeMax(p)
+            merged.fillMax()
+            merged.maxPercentValue?.let { return it }
+        }
+        return null
+    }
+
+    /** Refreshes the widget data. Skips if it ran in the last 10 minutes unless `force`. */
+    suspend fun refresh(userid: Int, force: Boolean = false) {
+        if (userid <= 0) return
+        if (!force && System.currentTimeMillis() - lastRun < 600_000) return
+        if (!running.compareAndSet(false, true)) return
+        try {
+            suspend fun fetchCourses(cls: String): List<Course> =
+                MoodleAPI.call<CourseList>("core_course_get_enrolled_courses_by_timeline_classification",
+                    mapOf("classification" to cls, "limit" to 0, "offset" to 0, "sort" to "fullname")).courses
+
+            // Subjects being taken now (falls back to every enrolled course if the site has no course dates)
+            var courses: List<Course>
+            try {
+                courses = fetchCourses("inprogress")
+                if (courses.isEmpty()) courses = fetchCourses("all")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { return }   // offline / signed out: keep whatever the widget already has
+
+            // Attendance activities of each course
+            val found: List<Pair<Course, Module>> = coroutineScope {
+                courses.map { c ->
+                    async {
+                        val secs = tryOrNull { MoodleAPI.call<List<CourseSection>>("core_course_get_contents", mapOf("courseid" to c.id)) }
+                        (secs ?: emptyList()).flatMap { it.modules }
+                            .filter { it.modname == "attendance" && it.uservisible != false }
+                            .map { c to it }
+                    }
+                }.awaitAll().flatten()
+            }
+
+            // Pass 1 (parallel): token only
+            val percent = mutableMapOf<Int, Double>()
+            coroutineScope {
+                found.map { (c, m) -> async { m.id to tokenMaxPercent(m, c.id, userid) } }.awaitAll()
+            }.forEach { (id, p) -> if (p != null) percent[id] = p }
+            // Pass 2 (one at a time): website page using the existing web session only (never requests a key)
+            for ((_, m) in found) if (percent[m.id] == null) webMaxPercent(m, userid)?.let { percent[m.id] = it }
+
+            // Keep the last known value for anything that couldn't be read this time
+            val old = (AttendanceStore.load()?.items ?: emptyList()).associate { it.id to it.percent }
+            val perCourse = found.groupingBy { it.first.id }.eachCount()
+
+            val items = mutableListOf<AttendanceItem>()
+            for ((c, m) in found) {
+                val p = percent[m.id] ?: old[m.id] ?: continue   // subject with attendance but no readable data: left out
+                var name = cleanName(c.fullname.decodedEntities)
+                if ((perCourse[c.id] ?: 1) > 1) name += " \u00B7 " + m.name
+                items.add(AttendanceItem(m.id, name, p))
+            }
+            items.sortWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+
+            AttendanceStore.save(AttendanceSnapshot(items, System.currentTimeMillis()))
+            lastRun = System.currentTimeMillis()
+        } finally {
+            running.set(false)
+        }
+    }
+}
+
+// MARK: - Attendance screen (read-only)
+
+@Composable
+fun AttendanceScreen(
+    cmid: Int, courseId: Int, name: String, url: String,
+    onBack: () -> Unit, openWeb: (String, String) -> Unit
+) {
+    val app = LocalApp.current
+    val uid = app.site?.userid ?: 0
+    var summary by remember { mutableStateOf<AttSummary?>(null) }
+    var note by remember { mutableStateOf<String?>("Loading attendance...") }
+    var loading by remember { mutableStateOf(true) }
+    var debugText by remember { mutableStateOf("") }
+    var showDebug by remember { mutableStateOf(false) }
+    var kindFilter by remember { mutableStateOf<AttKind?>(null) }
+    var reversed by remember { mutableStateOf(false) }
+
+    suspend fun loadSummary() {
+        try {
+            if (url.isEmpty()) { note = null; return }
+            val html = MoodleAPI.fetchHTML(withView(url, "4"), uid)   // 4 = all sessions
+            if (html == null) {
+                val wait = MoodleAPI.autologinWait
+                note = "Couldn't load your attendance." + if (wait > 0)
+                    " Auto sign-in is on cooldown (about ${wait / 60 + 1} min). Pull down to refresh after that."
+                else " Open any page in the Website tab to sign in, then pull down here to refresh."
+                debugText = DebugLog.text()
+                return
+            }
+            val s = parseAttendance(html)
+            if (s.rows.isEmpty() && s.records.isEmpty()) {
+                note = "No attendance data found on the page."
+                debugText = DebugLog.text()
+                return
+            }
+            // The "all sessions" view may not carry the totals; the course's normal attendance page does.
+            if (s.maxPercent == null || s.total == null) {
+                MoodleAPI.attendanceMobileContent(cmid, courseId, uid)?.let { s.mergeMax(parseAttendance(it)) }
+            }
+            if (s.maxPercent == null || s.total == null) {
+                for (v in listOf("5", "")) {   // 5 = all sessions (incl. future); "" = the page's default view
+                    MoodleAPI.fetchHTML(withView(url, v.ifEmpty { null }), uid)?.let { s.mergeMax(parseAttendance(it)) }
+                    if (s.maxPercent != null || s.total != null) break
+                }
+            }
+            s.fillMax()
+            summary = s
+            debugText = if (s.maxPercent == null)
+                "Max possible not found. total=${s.total} taken=${s.taken} earned=${s.earned} possible=${s.possible}\n" +
+                    DebugLog.text() + "\nPage text: " + s.sample
+            else ""
+        } finally { loading = false }
+    }
+
+    LaunchedEffect(Unit) { loadSummary() }
+
+    DetailScaffold(name, onBack) { pad ->
+        Refreshable(onRefresh = { loadSummary() }, modifier = Modifier.padding(pad).fillMaxSize()) {
+            val s = summary
+            val shown = (s?.records ?: emptyList()).filter { kindFilter == null || it.kind == kindFilter }
+                .let { if (reversed) it.reversed() else it }
+            LazyColumn(
+                Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                if (s?.maxPercent != null) item { MaxCard(s) }
+                item { SummaryCard(s, note) }
+                if (s != null && s.records.isNotEmpty()) {
+                    item {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            @Composable fun tab(label: String, on: Boolean, click: () -> Unit) =
+                                T(label, if (on) Theme.accent else Theme.txt, 15,
+                                    if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                    Modifier.clickable(onClick = click).padding(vertical = 4.dp))
+                            tab("All ${s.records.size}", kindFilter == null) { kindFilter = null }
+                            for (k in AttKind.values()) {
+                                val n = s.count(k)
+                                if (n > 0) tab("${k.label} $n", kindFilter == k) { kindFilter = k }
+                            }
+                            Icon(Icons.Filled.SwapVert, "Reverse order", tint = Theme.muted,
+                                modifier = Modifier.clickable { reversed = !reversed })
+                        }
+                    }
+                    item {
+                        Column(Modifier.fillMaxWidth().glowCard()) {
+                            shown.forEach { RecordRow(it) }
+                            if (shown.isEmpty()) T("No sessions with this status.", Theme.muted, modifier = Modifier.padding(14.dp))
+                        }
+                    }
+                }
+                if (loading) item { Spinner() }
+                if (debugText.isNotEmpty()) item {
+                    Column {
+                        T(if (showDebug) "Details \u25BE" else "Details \u25B8", Theme.muted,
+                            modifier = Modifier.clickable { showDebug = !showDebug }.padding(vertical = 4.dp))
+                        if (showDebug) SelectionContainer { T(debugText, Theme.muted, 11, mono = true) }
+                    }
+                }
+                item {
+                    T("Open full report on website", Theme.accent, 15,
+                        modifier = Modifier.clickable { openWeb(url.ifEmpty { Site.URL }, name) }.padding(vertical = 4.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MaxCard(s: AttSummary) {
+    val pct = s.maxPercent ?: return
+    Column(Modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        T("MAXIMUM POSSIBLE ATTENDANCE", Theme.muted, 12)
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            T(pct, Theme.accent, 34, FontWeight.Bold)
+            T("if you attend every remaining session", Theme.txt, 15, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        pct.replace("%", "").toDoubleOrNull()?.let {
+            LinearProgressIndicator(progress = { (it / 100).toFloat().coerceIn(0f, 1f) }, color = Theme.accent,
+                trackColor = Theme.line, modifier = Modifier.fillMaxWidth())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            s.maxPoints?.let { T("$it points", Theme.muted, 12) }
+            val t = s.total; val k = s.taken
+            if (t != null && k != null) T("$k of $t sessions taken", Theme.muted, 12)
+        }
+        s.absencesLeft()?.let { AbsenceRow(it, s) }
+    }
+}
+
+// How many absences are left before the final attendance would fall below 80%
+@Composable
+private fun AbsenceRow(k: Int, s: AttSummary) {
+    val limit = AttSummary.LIMIT_PERCENT.toInt()
+    val color = if (k < 0) Tone.red else if (k == 0) Tone.amber else Tone.green
+    val t = s.total; val tk = s.taken
+    val remaining = if (t != null && tk != null) maxOf(0, t - tk) else null
+    val title: String
+    val detail: String
+    if (k < 0) {
+        title = "Below $limit% even with full attendance"
+        detail = "The most you can reach is ${s.maxPercent ?: "-"}."
+    } else if (k == 0) {
+        title = "No absences to spare"
+        detail = "Your next absence takes you below $limit%."
+    } else {
+        title = "$k absence${if (k == 1) "" else "s"} available"
+        detail = "Miss more than that and you drop below $limit%" + (remaining?.let { " ($it sessions left)." } ?: ".")
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.12f)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        T(if (k < 0) "!" else "$k", color, 28, FontWeight.Bold, Modifier.widthIn(min = 34.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            T(title, Theme.txt, 15, FontWeight.SemiBold)
+            T(detail, Theme.muted, 12)
+        }
+    }
+}
+
+@Composable
+private fun SummaryCard(s: AttSummary?, note: String?) {
+    Column(Modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        T("ATTENDANCE", Theme.muted, 12)
+        if (s != null) {
+            s.rows.forEachIndexed { i, r ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        T(r.second, Theme.accent, if (i == 0) 34 else 20, FontWeight.Bold)
+                        T(r.first, Theme.txt, modifier = Modifier.padding(bottom = 4.dp))
+                    }
+                    if (i == 0) r.second.replace("%", "").toDoubleOrNull()?.let {
+                        LinearProgressIndicator(progress = { (it / 100).toFloat().coerceIn(0f, 1f) },
+                            color = Theme.accent, trackColor = Theme.line, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            s.points?.let { T(it, Theme.muted, 12) }
+            if (s.records.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (k in AttKind.values()) {
+                        val n = s.count(k)
+                        if (n > 0) StatusPill("${k.label} $n", k.color)
+                    }
+                }
+            }
+        } else if (note != null) {
+            T(note, Theme.muted)
+        }
+    }
+}
+
+@Composable
+private fun RecordRow(r: AttRecord) {
+    Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            T(r.date, Theme.txt, 15, FontWeight.Medium)
+            if (r.time.isNotEmpty()) T(r.time, Theme.accent, 12)
+            if (r.desc.isNotEmpty()) T(r.desc, Theme.muted, 12)
+            if (r.remarks.isNotEmpty()) T(r.remarks, Theme.muted, 12, italic = true)
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            StatusPill(if (r.status.isEmpty() || r.status == "?") AttKind.PENDING.label else r.status, r.kind.color)
+            if (r.points.isNotEmpty()) T(r.points, Theme.muted, 12)
+        }
+    }
+}

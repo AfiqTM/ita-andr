@@ -1,0 +1,350 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.afiq.italeem
+
+import android.content.Intent
+import android.webkit.MimeTypeMap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.io.File
+
+enum class CourseTab(val label: String) { COURSE("Course"), PARTICIPANTS("Participants"), GRADES("Grades") }
+
+@Composable
+fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go) {
+    var tab by remember { mutableStateOf(CourseTab.COURSE) }
+    DetailScaffold(title, onBack) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                for (t in CourseTab.values()) {
+                    T(t.label, if (tab == t) Theme.accent else Color(0xFFA8A8A8), 15,
+                        if (tab == t) FontWeight.SemiBold else FontWeight.Normal,
+                        Modifier.clickable { tab = t }.padding(vertical = 4.dp))
+                }
+            }
+            when (tab) {
+                CourseTab.COURSE -> CourseContent(courseId, go)
+                CourseTab.PARTICIPANTS -> Participants(courseId, go)
+                CourseTab.GRADES -> Grades(courseId)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CourseContent(courseId: Int, go: Go) {
+    var sections by remember { mutableStateOf<List<CourseSection>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    suspend fun load() {
+        try { sections = MoodleAPI.call("core_course_get_contents", mapOf("courseid" to courseId)) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = e.message }
+        loading = false
+    }
+    LaunchedEffect(courseId) { load() }
+
+    Refreshable(onRefresh = { load() }, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            error?.let { e -> item { T(e, Theme.muted, 13) } }
+            items(sections.filter { it.modules.isNotEmpty() || it.name.isNotEmpty() }, key = { it.id }) { s ->
+                SectionCard(courseId, s, go)
+            }
+            if (loading) item { Spinner() }
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(courseId: Int, s: CourseSection, go: Go) {
+    var open by remember { mutableStateOf(true) }
+    Column(Modifier.fillMaxWidth().glowCard()) {
+        Row(Modifier.fillMaxWidth().background(Theme.titleBar).clickable { open = !open }.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            T(s.name.ifEmpty { "General" }, Theme.txt, 15, FontWeight.SemiBold, Modifier.weight(1f))
+            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = Theme.accent)
+        }
+        if (open) s.modules.filter { it.uservisible != false }.forEach { ModuleRow(courseId, it, go) }
+    }
+}
+
+private fun iconFor(modname: String): ImageVector = when (modname) {
+    "assign" -> Icons.Filled.Edit
+    "forum" -> Icons.Filled.Forum
+    "resource" -> Icons.Filled.Description
+    "folder" -> Icons.Filled.Folder
+    "url" -> Icons.Filled.Link
+    "quiz" -> Icons.Filled.Quiz
+    "page" -> Icons.Filled.Article
+    "attendance" -> Icons.Filled.CheckCircle
+    else -> Icons.Filled.GridView
+}
+
+@Composable
+private fun ModuleRow(courseId: Int, m: Module, go: Go) {
+    if (m.modname == "label") {
+        m.description?.plainText?.takeIf { it.isNotEmpty() }?.let {
+            T(it, Theme.muted, 15, modifier = Modifier.fillMaxWidth().padding(14.dp))
+        }
+        return
+    }
+    val web = { go(WebRoute(m.url ?: Site.URL, m.name)) }
+    Row(
+        Modifier.fillMaxWidth().clickable {
+            when (m.modname) {
+                "forum" -> go(ForumRoute(m.instance ?: 0, m.name))
+                "assign" -> go(AssignmentRoute(courseId, m.id, m.name, m.url ?: ""))
+                "attendance" -> go(AttendanceRoute(m.id, courseId, m.name, m.url ?: ""))
+                "folder" -> go(FolderRoute(courseId, m.id, m.name))
+                "resource" -> {
+                    val f = m.contents?.firstOrNull()?.fileurl
+                    if (f != null) go(FileRoute(MoodleAPI.fileURL(f), m.name)) else web()
+                }
+                else -> web()
+            }
+        }.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(iconFor(m.modname), null, tint = Theme.accent, modifier = Modifier.size(24.dp))
+        T(m.name, Theme.txt, modifier = Modifier.weight(1f))
+    }
+}
+
+// MARK: - Files / folders
+
+@Composable
+fun FolderScreen(courseId: Int, cmid: Int, title: String, onBack: () -> Unit, go: Go) {
+    var files by remember { mutableStateOf<List<ModContent>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(cmid) {
+        try {
+            val secs = MoodleAPI.call<List<CourseSection>>("core_course_get_contents", mapOf("courseid" to courseId))
+            files = secs.flatMap { it.modules }.firstOrNull { it.id == cmid }?.contents ?: emptyList()
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = e.message }
+        loading = false
+    }
+    DetailScaffold(title, onBack) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            error?.let { T(it, Theme.muted, 13) }
+            Column(Modifier.fillMaxWidth().glowCard()) {
+                files.filter { it.fileurl != null }.forEach { c ->
+                    Row(Modifier.fillMaxWidth().clickable { go(FileRoute(MoodleAPI.fileURL(c.fileurl!!), c.filename ?: "File")) }
+                        .padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Filled.Description, null, tint = Theme.accent)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            T(c.filename ?: "File", Theme.txt)
+                            T(fmt(c.timemodified, time = false), Theme.muted, 12)
+                        }
+                    }
+                }
+            }
+            if (loading) Spinner()
+        }
+    }
+}
+
+/** Android's WebView can't show PDFs/Office files, so the file is downloaded and handed to a viewer app. */
+@Composable
+fun FileOpenScreen(url: String, title: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var file by remember { mutableStateOf<File?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun open(f: File, share: Boolean) {
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
+        val i = if (share) Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
+                else Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try { ctx.startActivity(Intent.createChooser(i, title)) }
+        catch (e: Exception) { error = "No app can open this file." }
+    }
+
+    LaunchedEffect(url) {
+        try {
+            val r = MoodleAPI.http(Request.Builder().url(url).build())
+            if (r.code != 200) throw APIError("Download failed (HTTP ${r.code})")
+            val f = withContext(Dispatchers.IO) {
+                val dir = File(ctx.cacheDir, "dl").apply { mkdirs() }
+                File(dir, title.replace(Regex("[^A-Za-z0-9._ -]"), "_")).apply { writeBytes(r.bytes) }
+            }
+            file = f
+            open(f, false)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = e.message }
+    }
+
+    DetailScaffold(title, onBack) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+            val f = file
+            when {
+                error != null -> T(error!!, Tone.red.copy(alpha = 0.85f))
+                f == null -> { Spinner(); T("Downloading\u2026", Theme.muted) }
+                else -> {
+                    T("Downloaded.", Theme.txt)
+                    AccentButton("Open", modifier = Modifier.fillMaxWidth()) { open(f, false) }
+                    QuietButton("Share", modifier = Modifier.fillMaxWidth()) { open(f, true) }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Forums
+
+@Composable
+fun ForumScreen(forumId: Int, title: String, onBack: () -> Unit, go: Go) {
+    var items by remember { mutableStateOf<List<Discussion>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    suspend fun load() {
+        try { items = MoodleAPI.call<DiscResp>("mod_forum_get_forum_discussions", mapOf("forumid" to forumId, "perpage" to 50)).discussions }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = e.message }
+        loading = false
+    }
+    LaunchedEffect(forumId) { load() }
+    DetailScaffold(title, onBack) { pad ->
+        Refreshable(onRefresh = { load() }, modifier = Modifier.padding(pad).fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                error?.let { e -> item { T(e, Theme.muted, 13) } }
+                items(items, key = { it.id }) { d ->
+                    Column(Modifier.fillMaxWidth().glowCard(12.dp).clickable {
+                        go(PostsRoute(d.discussion, d.name ?: d.subject ?: title))
+                    }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        T(d.name ?: d.subject ?: "Discussion", Theme.txt, 15, FontWeight.SemiBold)
+                        T("${d.userfullname ?: ""} \u00B7 ${fmt(d.created, time = false)}", Theme.muted, 12)
+                        d.message?.plainText?.takeIf { it.isNotEmpty() }?.let { T(it, Theme.muted, 15, maxLines = 4) }
+                        d.numreplies?.takeIf { it > 0 }?.let { T("$it replies", Theme.accent, 12) }
+                    }
+                }
+                if (loading) item { Spinner() }
+                else if (items.isEmpty() && error == null) item { T("No discussions yet.", Theme.muted) }
+            }
+        }
+    }
+}
+
+@Composable
+fun PostsScreen(discussionId: Int, title: String, onBack: () -> Unit) {
+    var posts by remember { mutableStateOf<List<Post>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(discussionId) {
+        try { posts = MoodleAPI.call<PostsResp>("mod_forum_get_discussion_posts", mapOf("discussionid" to discussionId)).posts }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = e.message }
+        loading = false
+    }
+    DetailScaffold(title, onBack) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            error?.let { e -> item { T(e, Theme.muted, 13) } }
+            items(posts, key = { it.id }) { p ->
+                Column(Modifier.fillMaxWidth().glowCard(12.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    T(p.subject ?: "", Theme.txt, 15, FontWeight.SemiBold)
+                    T("${p.author?.fullname ?: ""} \u00B7 ${fmt(p.timecreated)}", Theme.muted, 12)
+                    T((p.message ?: "").plainText, Theme.txt)
+                }
+            }
+            if (loading) item { Spinner() }
+        }
+    }
+}
+
+// MARK: - Grades
+
+@Composable
+private fun Grades(courseId: Int) {
+    val app = LocalApp.current
+    var items by remember { mutableStateOf<List<GradeItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(courseId) {
+        try {
+            items = MoodleAPI.call<GradesResp>("gradereport_user_get_grade_items",
+                mapOf("courseid" to courseId, "userid" to (app.site?.userid ?: 0))).usergrades.firstOrNull()?.gradeitems ?: emptyList()
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = e.message }
+        loading = false
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().glowCard()) {
+            error?.let { T(it, Theme.muted, 13, modifier = Modifier.padding(16.dp)) }
+            items.forEach { g ->
+                Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), verticalAlignment = Alignment.Top) {
+                    T(g.itemname ?: "Course total", Theme.txt, modifier = Modifier.weight(1f))
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        T(g.gradeformatted ?: "-", Theme.accent, 15, FontWeight.SemiBold)
+                        g.rangeformatted?.let { T(it, Theme.muted, 12) }
+                    }
+                }
+            }
+            if (loading) Spinner()
+        }
+    }
+}
+
+// MARK: - Participants
+
+@Composable
+private fun Participants(courseId: Int, go: Go) {
+    var people by remember { mutableStateOf<List<Person>>(emptyList()) }
+    var query by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(courseId) {
+        try { people = MoodleAPI.call("core_enrol_get_enrolled_users", mapOf("courseid" to courseId)) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = "Participant list isn't available for this course (${e.message})" }
+        loading = false
+    }
+    val shown = people.sortedBy { it.fullname }.filter { query.isEmpty() || it.fullname.contains(query, ignoreCase = true) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { AppField(query, { query = it }, "Search participants", Modifier.fillMaxWidth()) }
+        error?.let { e -> item { T(e, Theme.muted, 13) } }
+        item {
+            Column(Modifier.fillMaxWidth().glowCard()) {
+                shown.forEach { p ->
+                    Row(Modifier.fillMaxWidth().clickable { go(UserProfileRoute(p.id, courseId, p.fullname, p.profileimageurlsmall)) }
+                        .bottomLine().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AsyncImage(p.profileimageurlsmall?.let { MoodleAPI.fileURL(it) }, null,
+                            Modifier.size(34.dp).clip(CircleShape).background(Theme.surface2), contentScale = ContentScale.Crop)
+                        T(p.fullname, Theme.txt, modifier = Modifier.weight(1f))
+                        Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+        if (loading) item { Spinner() }
+    }
+}
