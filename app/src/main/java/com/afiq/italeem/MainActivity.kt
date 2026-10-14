@@ -90,7 +90,24 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
     val app = LocalApp.current
     val nav = rememberNavController()
-    val go: Go = { nav.navigate(it) }
+    val go: Go = { r ->
+        when (r) {
+            is CourseRoute -> nav.navigate(r)
+            is WebRoute -> nav.navigate(r)
+            is FileRoute -> nav.navigate(r)
+            is FolderRoute -> nav.navigate(r)
+            is ForumRoute -> nav.navigate(r)
+            is PostsRoute -> nav.navigate(r)
+            is AssignmentRoute -> nav.navigate(r)
+            is AttendanceRoute -> nav.navigate(r)
+            is UserProfileRoute -> nav.navigate(r)
+            is PhotoRoute -> nav.navigate(r)
+            is ChatsRoute -> nav.navigate(r)
+            is ChatThreadRoute -> nav.navigate(r)
+            is ChatOpenRoute -> nav.navigate(r)
+            else -> Unit
+        }
+    }
     val back: () -> Unit = { nav.popBackStack() }
     val uid = app.site?.userid ?: 0
     val scope = rememberCoroutineScope()
