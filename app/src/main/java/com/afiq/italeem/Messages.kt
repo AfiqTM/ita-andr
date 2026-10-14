@@ -440,7 +440,7 @@ fun ChatThreadScreen(convIdInitial: Int, toUser: Int?, title: String, type: Int,
                                     if (lastInGroup) T(ChatTime.timeOnly(m.timecreated), Theme.muted, 10, modifier = Modifier.padding(horizontal = 4.dp))
                                 }
                             }
-                            DropdownMenu(expanded = menuFor == m.id, onDismissRequest = { menuFor = null }, containerColor = Theme.surface2) {
+                            DropdownMenu(expanded = menuFor == m.id, onDismissRequest = { menuFor = null }) {
                                 DropdownMenuItem(text = { T("Copy") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null, tint = Theme.accent) },
                                     onClick = { clipboard.setText(AnnotatedString(text)); menuFor = null })
                                 if (m.id > 0) {
