@@ -342,7 +342,7 @@ object AttendanceSync {
                     mapOf("classification" to cls, "limit" to 0, "offset" to 0, "sort" to "fullname")).courses
 
             // Subjects being taken now (falls back to every enrolled course if the site has no course dates)
-            var courses: List<Course>
+            var courses: List<Course> = emptyList()
             try {
                 courses = fetchCourses("inprogress")
                 if (courses.isEmpty()) courses = fetchCourses("all")
