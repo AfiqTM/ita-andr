@@ -236,7 +236,7 @@ fun CoursesScreen(go: Go) {
                                 tint = if (starred) Theme.accent else Color.White.copy(alpha = 0.85f))
                         }
                     }
-                    DropdownMenu(expanded = menuFor == c.id, onDismissRequest = { menuFor = null }, containerColor = Theme.surface2) {
+                    DropdownMenu(expanded = menuFor == c.id, onDismissRequest = { menuFor = null }) {
                         DropdownMenuItem(
                             text = { T(if (starred) "Unstar" else "Star") },
                             leadingIcon = { Icon(if (starred) Icons.Filled.StarBorder else Icons.Filled.Star, null, tint = Theme.accent) },
