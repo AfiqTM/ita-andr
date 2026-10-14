@@ -151,7 +151,7 @@ fun T(
     mono: Boolean = false
 ) {
     Text(
-        text = text, color = color, fontSize = size.sp, fontWeight = weight, modifier = modifier,
+        text = text.decodedEntities, color = color, fontSize = size.sp, fontWeight = weight, modifier = modifier,
         maxLines = maxLines, overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
         fontStyle = if (italic) FontStyle.Italic else null,
         textDecoration = if (strike) TextDecoration.LineThrough else null,
@@ -295,7 +295,7 @@ fun DetailScaffold(
         containerColor = Theme.bg,
         topBar = {
             TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+                title = { Text(title.decodedEntities, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Theme.txt) }
                 },
