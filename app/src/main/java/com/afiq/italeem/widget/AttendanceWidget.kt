@@ -23,6 +23,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -59,7 +60,7 @@ class AttendanceWidget : GlanceAppWidget() {
 
         Column(
             GlanceModifier.fillMaxSize().background(bg).padding(12.dp)
-                .clickable(actionStartActivity<MainActivity>())
+                .clickable(actionStartActivity(android.content.Intent(LocalContext.current, MainActivity::class.java)))
         ) {
             Text("MAX ATTENDANCE", style = TextStyle(color = ColorProvider(muted), fontSize = 10.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.height(4.dp))
