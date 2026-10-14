@@ -286,19 +286,23 @@ fun CourseCard(course: Course) {
     }
 }
 
-// Used when a course has no (usable) image: a dark tonal gradient picked per course
+// Used when a course has no (usable) image: a clearly visible tonal gradient picked per course
 private val palettes = listOf(
-    0xFF1B1712 to 0xFF3A2F22, 0xFF14181C to 0xFF2C3A46, 0xFF1A1417 to 0xFF3D2A33,
-    0xFF121A16 to 0xFF263B2F, 0xFF181510 to 0xFF4A3A22, 0xFF15151C to 0xFF302F4A
+    0xFF5A4630 to 0xFF9C8156, 0xFF2F4858 to 0xFF5D8AA8, 0xFF5B3A47 to 0xFFA06A7E,
+    0xFF2F5240 to 0xFF5E9478, 0xFF5E4A25 to 0xFFB58F45, 0xFF3D3B66 to 0xFF7A78C2
 )
 
 @Composable
 fun DefaultCover(course: Course) {
     val p = palettes[Math.abs(course.id) % palettes.size]
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(p.first), Color(p.second))))) {
-        Icon(Icons.Filled.Book, null, tint = Theme.accent.copy(alpha = 0.14f),
-            modifier = Modifier.align(Alignment.TopEnd).padding(14.dp).size(64.dp))
-        T(course.shortname ?: "", Theme.accent.copy(alpha = 0.9f), 22, FontWeight.Bold,
+        Box(Modifier.align(Alignment.TopEnd).offset(x = 30.dp, y = (-30).dp).size(120.dp)
+            .clip(CircleShape).background(Color.White.copy(alpha = 0.10f)))
+        Box(Modifier.align(Alignment.BottomEnd).offset(x = (-50).dp, y = 40.dp).size(90.dp)
+            .clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
+        Icon(Icons.Filled.Book, null, tint = Color.White.copy(alpha = 0.30f),
+            modifier = Modifier.align(Alignment.TopStart).padding(14.dp).size(34.dp))
+        T(course.shortname ?: course.fullname, Color.White, 20, FontWeight.Bold,
             Modifier.align(Alignment.BottomStart).padding(14.dp), maxLines = 1)
     }
 }
