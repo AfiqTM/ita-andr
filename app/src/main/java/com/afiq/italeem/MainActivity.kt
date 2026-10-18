@@ -134,9 +134,9 @@ private enum class Tab(val label: String) {
 @Composable
 private fun TabGlyph(tab: Tab, tint: Color, label: String) {
     when (tab) {
-        Tab.ALERTS -> Icon(Icons.Filled.Notifications, label, tint = tint, modifier = Modifier.size(26.dp))
-        Tab.WEBSITE -> Icon(Icons.Filled.Public, label, tint = tint, modifier = Modifier.size(26.dp))
-        else -> Canvas(Modifier.size(26.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        Tab.ALERTS -> Icon(Icons.Filled.Notifications, label, tint = tint, modifier = Modifier.size(22.dp))
+        Tab.WEBSITE -> Icon(Icons.Filled.Public, label, tint = tint, modifier = Modifier.size(22.dp))
+        else -> Canvas(Modifier.size(22.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             val u = size.width / 24f
             when (tab) {
                 Tab.COURSES -> {
@@ -198,6 +198,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
             is DriveFileRoute -> nav.navigate(r)
             is OfflineRoute -> nav.navigate(r)
             is QuizRoute -> nav.navigate(r)
+            is AlertRoute -> nav.navigate(r)
             else -> Unit
         }
     }
@@ -281,6 +282,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         composable<DriveFileRoute> { e -> val r = e.toRoute<DriveFileRoute>(); DriveFileScreen(DriveRef(r.id, r.name, r.mimeType), back) }
         composable<OfflineRoute> { OfflineSupportScreen(back) }
         composable<QuizRoute> { e -> val r = e.toRoute<QuizRoute>(); QuizScreen(r.courseId, r.cmid, r.name, r.url, back, go) }
+        composable<AlertRoute> { e -> val r = e.toRoute<AlertRoute>(); AlertDetailScreen(r.title, r.body, r.time, r.url, back, go) }
         composable<ChatOpenRoute> { e -> val r = e.toRoute<ChatOpenRoute>(); ChatOpenScreen(r.userid, r.name, r.imageUrl, back) }
     }
     }
@@ -322,46 +324,54 @@ private fun MainTabs(go: Go) {
 }
 
 /**
- * Floating, rounded tab bar like the iOS one. It scrolls sideways when the tabs don't fit the screen,
- * and slides the selected tab into view.
+ * Floating, rounded tab bar like the iOS one: a ~56dp pill with 22dp icons and 10-11sp labels (it used to be ~80dp tall).
+ * The selected tab is a darker inset of the same bar (no ripple, no accent block); only its icon and label take the accent colour.
+ * A label too wide for its slot (long words, mono / pixel fonts) shrinks to fit.
  */
 @Composable
 private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -> Unit) {
     val tabs = Tab.values()
-    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        val rdr = ThemeStore.theme == AppTheme.RED_DEAD
-        val labelSize = if (rdr) (if (maxWidth < 390.dp) 12 else 13) else if (maxWidth < 390.dp) 10 else 11      // smaller phones: slightly smaller labels so nothing is cut off
-        val shape = RoundedCornerShape(34.dp)
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp)) {
+        val labelSize = if (ThemeStore.theme == AppTheme.RED_DEAD) 10 else 11
+        val shape = RoundedCornerShape(30.dp)
+        val tabShape = RoundedCornerShape(26.dp)
         val barBg = lerp(Theme.surface, Theme.line, 0.8f)
-        val pill = lerp(barBg, Theme.accent, if (ThemeStore.theme.light) 0.18f else 0.24f)   // selected tab: bar colour tinted with the theme accent
+        val inset = if (ThemeStore.theme.light) lerp(barBg, Color.Black, 0.08f) else lerp(barBg, Theme.bg, 0.7f)
 
         Row(
             Modifier.fillMaxWidth()
-                .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .shadow(8.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
                 .background(barBg)
                 .border(1.dp, Theme.line, shape)
-                .padding(5.dp)
+                .padding(4.dp)
         ) {
             for (t in tabs) {
                 val on = t == selected
                 val n = badge(t)
                 val tint = if (on) Theme.accent else Theme.txt
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(28.dp))
-                        .background(if (on) pill else Color.Transparent)
-                        .then(if (on) Modifier.border(1.dp, Theme.accent.copy(alpha = 0.35f), RoundedCornerShape(28.dp)) else Modifier)
-                        .clickable { onSelect(t) }
-                        .padding(vertical = 8.dp),
+                    Modifier.weight(1f).height(48.dp).clip(tabShape)
+                        .background(if (on) inset else Color.Transparent)
+                        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onSelect(t) },
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement = Arrangement.Center
                 ) {
                     BadgedBox(badge = {
                         if (n > 0) Badge(containerColor = Theme.accent, contentColor = Theme.onAccent) { Text(n.toString()) }
                     }) { TabGlyph(t, tint, t.label) }
-                    T(t.label, tint, labelSize, if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, clip = true)
+                    Spacer(Modifier.height(2.dp))
+                    TabLabel(t.label, tint, if (on) FontWeight.SemiBold else FontWeight.Medium, labelSize)
                 }
             }
         }
     }
+}
+
+/** One-line tab label that steps down a sp at a time until it fits its slot (never wraps, never gets cut). */
+@Composable
+private fun TabLabel(text: String, color: Color, weight: FontWeight, base: Int) {
+    var size by remember(text, base) { mutableIntStateOf(base) }
+    T(text, color, size, weight, maxLines = 1, clip = true,
+        onLayout = { if (it.didOverflowWidth && size > 7) size -= 1 })
 }

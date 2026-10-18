@@ -173,22 +173,28 @@ internal fun headingFamily(t: AppTheme): FontFamily = when (t) {
     else -> SfDisplayFamily
 }
 
+/** Material's default text styles add 0.5sp of letter spacing and a 24sp line height to every size. That made all text
+ *  wider and every pill / chip / row taller than on iOS, so both are reset: natural line height, no extra tracking. */
+private fun androidx.compose.ui.text.TextStyle.themed(f: FontFamily) = copy(
+    fontFamily = f, letterSpacing = 0.sp, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified
+)
+
 /** Material typography with the theme's fonts, so every Text()/Button/TopAppBar follows the theme, not only T(). */
 private fun themedTypography(t: AppTheme): Typography {
     val body = bodyFamily(t)
     val head = headingFamily(t)
     val d = Typography()
     return Typography(
-        displayLarge = d.displayLarge.copy(fontFamily = head), displayMedium = d.displayMedium.copy(fontFamily = head),
-        displaySmall = d.displaySmall.copy(fontFamily = head),
-        headlineLarge = d.headlineLarge.copy(fontFamily = head), headlineMedium = d.headlineMedium.copy(fontFamily = head),
-        headlineSmall = d.headlineSmall.copy(fontFamily = head),
-        titleLarge = d.titleLarge.copy(fontFamily = head), titleMedium = d.titleMedium.copy(fontFamily = head),
-        titleSmall = d.titleSmall.copy(fontFamily = head),
-        bodyLarge = d.bodyLarge.copy(fontFamily = body), bodyMedium = d.bodyMedium.copy(fontFamily = body),
-        bodySmall = d.bodySmall.copy(fontFamily = body),
-        labelLarge = d.labelLarge.copy(fontFamily = body), labelMedium = d.labelMedium.copy(fontFamily = body),
-        labelSmall = d.labelSmall.copy(fontFamily = body)
+        displayLarge = d.displayLarge.themed(head), displayMedium = d.displayMedium.themed(head),
+        displaySmall = d.displaySmall.themed(head),
+        headlineLarge = d.headlineLarge.themed(head), headlineMedium = d.headlineMedium.themed(head),
+        headlineSmall = d.headlineSmall.themed(head),
+        titleLarge = d.titleLarge.themed(head), titleMedium = d.titleMedium.themed(head),
+        titleSmall = d.titleSmall.themed(head),
+        bodyLarge = d.bodyLarge.themed(body), bodyMedium = d.bodyMedium.themed(body),
+        bodySmall = d.bodySmall.themed(body),
+        labelLarge = d.labelLarge.themed(body), labelMedium = d.labelMedium.themed(body),
+        labelSmall = d.labelSmall.themed(body)
     )
 }
 val ZillaFamily = FontFamily(Font(R.font.zilla_medium, FontWeight.Normal), Font(R.font.zilla_bold, FontWeight.Bold))
@@ -242,13 +248,98 @@ private fun String.decodeOnce(): String {
     }
 }
 
-/** "Foo &amp; Bar" -> "Foo & Bar" (Moodle HTML-encodes names; runs twice for double-encoded text) */
+/** "Foo &amp; Bar" -> "Foo & Bar" (Moodle HTML-encodes names; runs twice for double-encoded text).
+ *  The result is also cleaned of characters the fonts draw as boxes / stripes (see [cleanGlyphs]). */
 val String.decodedEntities: String
     get() {
         var s = this
-        repeat(2) { val n = s.decodeOnce(); if (n == s) return s; s = n }
-        return s
+        repeat(2) { val n = s.decodeOnce(); if (n == s) return s.cleanGlyphs(); s = n }
+        return s.cleanGlyphs()
     }
+
+// MARK: - Broken symbols
+// Zero-width / direction marks, object-replacement and private-use characters pasted from Word / Teams, stray \r,
+// and emoji newer than the phone's emoji font are drawn as boxes or stripes, so all text goes through here first.
+
+private val glyphProbe = android.graphics.Paint()
+
+private fun isRtl(cp: Int) = cp in 0x0590..0x08FF || cp in 0xFB1D..0xFDFF || cp in 0xFE70..0xFEFE
+
+private fun isEmojiish(cp: Int) =
+    cp >= 0x1F000 || cp in 0x2600..0x27BF || cp in 0x2300..0x23FF || cp == 0x2B50 || cp == 0x2B55 ||
+        cp == 0xFE0F || cp == 0x200D
+
+private fun needsClean(s: String): Boolean {
+    for (ch in s) {
+        val c = ch.code
+        if (c < 0x20) { if (c != 0x0A && c != 0x09) return true; continue }
+        if (c < 0x7F) continue
+        if (c in 0x7F..0xA0 || c == 0xAD || c in 0x2000..0x206F && c != 0x2013 && c != 0x2014 && c != 0x2018 && c != 0x2019 &&
+            c != 0x201C && c != 0x201D && c != 0x2022 && c != 0x2026 && c != 0x2032 && c != 0x2033 && c != 0x2039 && c != 0x203A) return true
+        if (c == 0xFEFF || c == 0xFFFC || c == 0xFFFD || c in 0xE000..0xF8FF || c == 0x034F || c == 0x061C ||
+            c == 0x115F || c == 0x1160 || c == 0x17B4 || c == 0x17B5 || c == 0x180E || c == 0x3000 || c == 0x3164 ||
+            c == 0xFFA0 || c in 0xFE00..0xFE0F || Character.isSurrogate(ch) || c in 0x2300..0x27BF || c == 0x2B50 || c == 0x2B55) return true
+    }
+    return false
+}
+
+/** Removes / normalises characters that render as boxes. Plain text without any of them comes back untouched. */
+fun String.cleanGlyphs(): String {
+    if (isEmpty() || !needsClean(this)) return this
+    val rtl = this.codePoints().anyMatch { isRtl(it) }
+    val src = this.replace("\r\n", "\n").replace('\r', '\n')
+    val sb = StringBuilder(src.length)
+    var i = 0
+    var prev = 0
+    while (i < src.length) {
+        val cp = src.codePointAt(i)
+        i += Character.charCount(cp)
+        val keep: Int? = when {
+            cp == 0x0A || cp == 0x09 -> cp
+            cp == 0x85 -> 0x0A
+            cp < 0x20 || cp in 0x7F..0x9F -> null
+            cp == 0x2028 || cp == 0x2029 -> 0x0A
+            cp == 0x00A0 || cp in 0x2000..0x200A || cp == 0x202F || cp == 0x205F || cp == 0x3000 -> 0x20
+            cp == 0xAD || cp == 0x200B || cp in 0x2060..0x2064 || cp == 0xFEFF || cp == 0xFFFC || cp == 0xFFFD -> null
+            cp in 0xE000..0xF8FF || cp == 0x034F || cp == 0x115F || cp == 0x1160 || cp == 0x17B4 || cp == 0x17B5 ||
+                cp == 0x180E || cp == 0x3164 || cp == 0xFFA0 || cp in 0x206A..0x206F -> null
+            cp == 0x200C -> if (rtl) cp else null
+            cp == 0x200D -> if (isEmojiish(prev)) cp else null
+            cp == 0x200E || cp == 0x200F || cp == 0x061C || cp in 0x202A..0x202E || cp in 0x2066..0x2069 -> if (rtl) cp else null
+            cp in 0xFE00..0xFE0F -> if (isEmojiish(prev)) cp else null
+            else -> cp
+        }
+        if (keep != null) { sb.appendCodePoint(keep); prev = keep }
+    }
+    var out = sb.toString()
+    if (out.codePoints().anyMatch { isEmojiish(it) }) out = dropUnrenderable(out)
+    return out
+}
+
+/** Emoji / symbols the phone cannot draw would show as boxes: drop them (or keep just the base emoji). */
+private fun dropUnrenderable(s: String): String {
+    val bi = android.icu.text.BreakIterator.getCharacterInstance()
+    bi.setText(s)
+    val out = StringBuilder(s.length)
+    var start = bi.first()
+    var end = bi.next()
+    while (end != android.icu.text.BreakIterator.DONE) {
+        val g = s.substring(start, end)
+        val cp0 = g.codePointAt(0)
+        var emoji = false
+        var k = 0
+        while (k < g.length) { val c = g.codePointAt(k); if (isEmojiish(c)) emoji = true; k += Character.charCount(c) }
+        if (!emoji) out.append(g)
+        else if (synchronized(glyphProbe) { glyphProbe.hasGlyph(g) }) out.append(g)
+        else {
+            val base = String(Character.toChars(cp0))
+            if (isEmojiish(cp0) && cp0 != 0xFE0F && cp0 != 0x200D && synchronized(glyphProbe) { glyphProbe.hasGlyph(base) }) out.append(base)
+        }
+        start = end
+        end = bi.next()
+    }
+    return out.toString()
+}
 
 val String.plainText: String
     get() {
@@ -452,7 +543,8 @@ fun T(
     heading: Boolean? = null,     // Red Dead only: force title (true) / body (false) font instead of guessing from size
     clip: Boolean = false,        // never wrap or add "...", just cut (nav bar labels)
     rich: androidx.compose.ui.text.AnnotatedString? = null,   // styled text (used by the Terminal greeting)
-    linkColor: Color? = null    // colour of tappable links inside plain text (default: theme accent)
+    linkColor: Color? = null,   // colour of tappable links inside plain text (default: theme accent)
+    onLayout: ((androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null   // nav bar: shrink a label that does not fit
 ) {
     val rdrMode = LocalRdrFont.current
     val theme = ThemeStore.theme
@@ -467,14 +559,20 @@ fun T(
             androidx.compose.ui.graphics.Shadow(c(theme.palette.glow), Offset(with(d) { 2.dp.toPx() }, with(d) { 2.dp.toPx() }), 0f)
         else -> null
     }
-    val style = if (shadow != null) LocalTextStyle.current.copy(shadow = shadow) else LocalTextStyle.current
-    val common = Triple(text.decodedEntities, (size * scale).sp, if (fam === RocksFamily) 0.9.sp else androidx.compose.ui.unit.TextUnit.Unspecified)
+    // small captions are drawn 1sp smaller than the numbers in the code, to match the iOS proportions
+    val tuned = if (size in 12..13) size - 1f else size.toFloat()
+    val fontPx = tuned * scale
+    // natural line height for one line, a relaxed 1.28 for paragraphs (Material's default was 24sp for everything)
+    val lh = if (maxLines != 1 && size >= 14) (fontPx * 1.28f).sp else androidx.compose.ui.unit.TextUnit.Unspecified
+    val base = if (shadow != null) LocalTextStyle.current.copy(shadow = shadow) else LocalTextStyle.current
+    val style = base.copy(lineHeight = lh, letterSpacing = if (fam === RocksFamily) 0.9.sp else 0.sp)
+    val common = Triple(text.decodedEntities, fontPx.sp, if (fam === RocksFamily) 0.9.sp else 0.sp)
     val shown = rich ?: if (!clip && common.first.hasLink) common.first.linkified(linkColor ?: Theme.accent) else null
     if (shown != null) Text(
         shown, color = color, fontSize = common.second, fontWeight = weight, modifier = modifier,
         maxLines = maxLines, softWrap = !clip, letterSpacing = common.third, style = style,
         overflow = if (clip || maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
-        fontFamily = fam
+        fontFamily = fam, onTextLayout = onLayout ?: {}
     ) else Text(
         text = common.first, color = color, fontSize = common.second, fontWeight = weight, modifier = modifier,
         maxLines = maxLines, softWrap = !clip, letterSpacing = common.third, style = style,
@@ -482,7 +580,7 @@ fun T(
         fontStyle = if (italic) FontStyle.Italic else null,
         textDecoration = if (strike) TextDecoration.LineThrough else null,
         textAlign = align,
-        fontFamily = fam
+        fontFamily = fam, onTextLayout = onLayout ?: {}
     )
 }
 
@@ -496,16 +594,16 @@ fun Spinner(modifier: Modifier = Modifier) {
 @Composable
 fun StatusPill(text: String, color: Color) {
     Text(
-        text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        text, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
         modifier = Modifier.clip(CircleShape).background(color.copy(alpha = 0.16f))
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .padding(horizontal = 9.dp, vertical = 3.dp)
     )
 }
 
 @Composable
 fun CountBadge(n: Int, color: Color = Theme.accent) {
     Text(
-        n.toString(), color = Theme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        n.toString(), color = Theme.onAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.clip(CircleShape).background(color).padding(horizontal = 6.dp, vertical = 1.dp)
     )
 }
@@ -543,7 +641,7 @@ fun <A> TextTabs(
     items: List<A>, selected: A, label: (A) -> String, onSelect: (A) -> Unit,
     trailing: (@Composable (A) -> Unit)? = null
 ) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         for (i in items) {
             val on = i == selected
             Row(
@@ -563,7 +661,7 @@ fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -
     Box(
         modifier.clip(RoundedCornerShape(10.dp))
             .background(if (on) Theme.accent else Theme.surface2)
-            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) { T(text, if (on) Theme.onAccent else Theme.txt, 14, FontWeight.SemiBold) }
 }

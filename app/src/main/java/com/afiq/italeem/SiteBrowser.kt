@@ -72,6 +72,9 @@ class SiteBrowser(private val ctx: Context) {
                 isLoading = true; currentUrl = url
                 view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
             }
+            override fun onPageCommitVisible(view: WebView, url: String?) {
+                view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)   // colour pass before the first paint is seen
+            }
             override fun onPageFinished(view: WebView, url: String?) {
                 isLoading = false
                 view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
@@ -297,24 +300,26 @@ fun SiteBrowserScreen(browser: SiteBrowser) {
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
         Row(
-            Modifier.fillMaxWidth().background(Theme.surface).topLine().padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.fillMaxWidth().background(Theme.surface).topLine().padding(horizontal = 10.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            IconButton({ browser.webView.goBack() }, enabled = browser.canGoBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = if (browser.canGoBack) Theme.accent else Theme.muted.copy(alpha = 0.4f))
+            val btn = Modifier.size(40.dp)
+            val ic = Modifier.size(20.dp)
+            IconButton({ browser.webView.goBack() }, btn, enabled = browser.canGoBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", ic, tint = if (browser.canGoBack) Theme.accent else Theme.muted.copy(alpha = 0.4f))
             }
-            IconButton({ browser.webView.goForward() }, enabled = browser.canGoForward) {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, "Forward", tint = if (browser.canGoForward) Theme.accent else Theme.muted.copy(alpha = 0.4f))
+            IconButton({ browser.webView.goForward() }, btn, enabled = browser.canGoForward) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, "Forward", ic, tint = if (browser.canGoForward) Theme.accent else Theme.muted.copy(alpha = 0.4f))
             }
             Spacer(Modifier.weight(1f))
-            IconButton({ if (browser.isLoading) browser.webView.stopLoading() else browser.reload() }) {
-                Icon(if (browser.isLoading) Icons.Filled.Close else Icons.Filled.Refresh, "Reload", tint = Theme.accent)
+            IconButton({ if (browser.isLoading) browser.webView.stopLoading() else browser.reload() }, btn) {
+                Icon(if (browser.isLoading) Icons.Filled.Close else Icons.Filled.Refresh, "Reload", ic, tint = Theme.accent)
             }
-            IconButton({ browser.goHome() }) { Icon(Icons.Filled.Home, "Home", tint = Theme.accent) }
+            IconButton({ browser.goHome() }, btn) { Icon(Icons.Filled.Home, "Home", ic, tint = Theme.accent) }
             browser.currentUrl?.let { u ->
                 IconButton({
                     try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } catch (e: Exception) {}
-                }) { Icon(Icons.Filled.OpenInBrowser, "Open in browser", tint = Theme.accent) }
+                }, btn) { Icon(Icons.Filled.OpenInBrowser, "Open in browser", ic, tint = Theme.accent) }
             }
         }
     }

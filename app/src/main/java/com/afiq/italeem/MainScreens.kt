@@ -233,10 +233,11 @@ fun CoursesScreen(go: Go) {
                     } else {
                         IconButton(
                             onClick = { scope.launch { m.toggleStar(c) } },
-                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape)
+                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(34.dp).clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.45f))
                         ) {
                             Icon(if (starred) Icons.Filled.Star else Icons.Filled.StarBorder, if (starred) "Unstar" else "Star",
+                                modifier = Modifier.size(18.dp),
                                 tint = if (starred) Color(0xFF000000L or ThemeStore.theme.onCoverAccent) else Color.White.copy(alpha = 0.85f))
                         }
                     }
@@ -269,7 +270,7 @@ fun CoursesScreen(go: Go) {
 fun CourseCard(course: Course) {
     Column(Modifier.fillMaxWidth().glowCard()) {
         val img = course.courseimage
-        Box(Modifier.fillMaxWidth().height(110.dp)) {
+        Box(Modifier.fillMaxWidth().height(98.dp)) {
             if (img != null && img.startsWith("http") && !img.lowercase().contains(".svg")) {
                 SubcomposeAsyncImage(
                     model = MoodleAPI.fileURL(img), contentDescription = null,
@@ -279,7 +280,7 @@ fun CourseCard(course: Course) {
                 )
             } else DefaultCover(course)
         }
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             T(course.fullname.replace("_", " "), Theme.txt, 15, FontWeight.SemiBold)
             course.progress?.let { p ->
                 val frac = (p / 100).toFloat().coerceIn(0f, 1f)
@@ -300,15 +301,15 @@ fun SearchField(
 ) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier.height(46.dp).clip(shape).background(Theme.surface).border(1.dp, Theme.line, shape).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+        modifier.height(42.dp).clip(shape).background(Theme.surface).border(1.dp, Theme.line, shape).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(Icons.Filled.Search, null, tint = Theme.muted, modifier = Modifier.size(20.dp))
+        Icon(Icons.Filled.Search, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) T(placeholder, Theme.muted.copy(alpha = 0.8f), 16)
+            if (value.isEmpty()) T(placeholder, Theme.muted.copy(alpha = 0.8f), 15)
             BasicTextField(
                 value = value, onValueChange = onChange, singleLine = true,
-                textStyle = LocalTextStyle.current.copy(color = Theme.txt, fontSize = 16.sp),
+                textStyle = LocalTextStyle.current.copy(color = Theme.txt, fontSize = 15.sp, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, letterSpacing = 0.sp),
                 cursorBrush = SolidColor(Theme.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
                 keyboardActions = keyboardActions, modifier = Modifier.fillMaxWidth()
@@ -324,7 +325,7 @@ fun SearchField(
 /** The large closed-book illustration on a course cover (solid, drawn in one colour). */
 @Composable
 fun BookGlyph(tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(width = 47.dp, height = 56.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+    Canvas(modifier.size(width = 38.dp, height = 45.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val u = size.width / 47f
         drawRoundRect(tint, Offset.Zero, Size(47f * u, 41f * u), CornerRadius(7f * u))                       // cover
         drawRoundRect(tint, Offset(5f * u, 44.5f * u), Size(40f * u, 11.5f * u), CornerRadius(5.5f * u))     // pages
@@ -357,10 +358,10 @@ fun DefaultCover(course: Course) {
     val t = ThemeStore.theme
     val p = t.covers[Math.abs(course.id) % t.covers.size]
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF000000L or p.first), Color(0xFF000000L or p.second))))) {
-        BookGlyph(Theme.accent.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp))
+        BookGlyph(Theme.accent.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 54.dp))
         T((course.shortname ?: course.fullname).replace("_", " "),
             if (t == AppTheme.RED_DEAD) Color.White else Theme.accent.copy(alpha = 0.92f),
-            if (t == AppTheme.RETRO) 19 else 22, FontWeight.Bold,
+            if (t == AppTheme.RETRO) 17 else 20, FontWeight.Bold,
             Modifier.align(Alignment.BottomStart).padding(14.dp), maxLines = 1, heading = true)
     }
 }
@@ -387,7 +388,7 @@ class NotifBadgeModel {
 
 @Composable
 fun TabTitle(title: String, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         T(title, Theme.txt, 20, FontWeight.SemiBold, Modifier.weight(1f))
         actions()
     }
@@ -448,10 +449,7 @@ fun AlertsScreen(go: Go) {
                         Modifier.fillMaxWidth().glowCard().background(if (r) Theme.bg else Theme.surface2)
                             .clickable {
                                 scope.launch { markRead(n) }
-                                n.contexturl?.takeIf { it.isNotEmpty() }?.let { u ->
-                                    val t = (n.subject ?: "Notification").plainText
-                                    scope.launch { go(LinkRouter.route(u, t) ?: WebRoute(u, t)) }
-                                }
+                                scope.launch { AlertRouter.route(n)?.let { go(it) } }
                             }.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -463,6 +461,24 @@ fun AlertsScreen(go: Go) {
                 if (loading) item { Spinner() }
                 else if (items.isEmpty() && error == null) item { T("You have no notifications", Theme.muted) }
             }
+        }
+    }
+}
+
+/** An alert shown from its own text: the in-app fallback for announcements whose link cannot be turned into a discussion. */
+@Composable
+fun AlertDetailScreen(title: String, body: String, time: Long, url: String, onBack: () -> Unit, go: Go) {
+    DetailScaffold(title, onBack) { pad ->
+        Column(
+            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(Modifier.fillMaxWidth().glowCard(12.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T(title, Theme.txt, 15, FontWeight.SemiBold)
+                if (time > 0) T(fmt(time), Theme.muted, 12)
+                if (body.plainText.isNotEmpty()) HT(body, Theme.txt)
+            }
+            if (url.isNotEmpty()) QuietButton("Open on the website", modifier = Modifier.fillMaxWidth()) { go(WebRoute(url, title)) }
         }
     }
 }

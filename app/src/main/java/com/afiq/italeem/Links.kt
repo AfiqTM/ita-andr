@@ -2,6 +2,8 @@ package com.afiq.italeem
 
 import android.net.Uri
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable private data class CmResp(val cm: CmInfo? = null)
 @Serializable private data class CmInfo(
@@ -55,5 +57,55 @@ object LinkRouter {
             path.contains("/mod/folder/") -> FolderRoute(cm.course, cmid, n)
             else -> null
         }
+    }
+}
+
+/**
+ * Where an alert goes when tapped. Announcements and forum posts ALWAYS open inside the app:
+ *  1. the discussion id is read from every place Moodle puts it (the link, or the alert's own data) -> native posts screen;
+ *  2. otherwise the link is routed as usual (course, assignment, quiz, forum, ...);
+ *  3. a forum / announcement alert that would still end up on the website shows the alert's own text in the app,
+ *     with an "Open on the website" button.
+ * Before, only the link was checked, so any announcement whose link was not a plain discussion link fell through to the
+ * website: that is why it opened in the app sometimes and on the web other times.
+ */
+object AlertRouter {
+    private val discussionParam = Regex("""[?&]d=(\d+)""")
+
+    private fun discussionId(n: Notif): Int? {
+        val url = n.contexturl.orEmpty()
+        if (url.contains("/mod/forum/discuss.php")) discussionParam.find(url)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
+        val cd = n.customdata
+        val obj: JsonObject? = when (cd) {
+            is JsonObject -> cd
+            is JsonPrimitive -> if (cd.isString) try { AppJson.parseToJsonElement(cd.content) as? JsonObject } catch (e: Exception) { null } else null
+            else -> null
+        }
+        if (obj != null) for (k in listOf("discussionid", "discussion", "discussion_id", "d")) {
+            (obj[k] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+        }
+        return null
+    }
+
+    private fun looksLikeAnnouncement(n: Notif): Boolean {
+        val t = ((n.subject ?: "") + " " + (n.smallmessage ?: "") + " " + (n.eventtype ?: "")).lowercase()
+        return n.component?.startsWith("mod_forum") == true || (n.contexturl ?: "").contains("/mod/forum/") ||
+            t.contains("announcement") || t.contains("new post in forum")
+    }
+
+    /** null = nothing to open (no link and no text) */
+    suspend fun route(n: Notif): Any? {
+        val title = (n.subject ?: "Notification").plainText.ifEmpty { "Notification" }
+        val url = n.contexturl.orEmpty().trim()
+        discussionId(n)?.let { return PostsRoute(it, title) }
+
+        val routed: Any? = if (url.isNotEmpty()) LinkRouter.route(url, title) else null
+        val announcement = looksLikeAnnouncement(n)
+        if (routed != null && !(routed is WebRoute && announcement)) return routed
+
+        val body = listOf(n.fullmessagehtml, n.fullmessage, n.text, n.smallmessage)
+            .firstOrNull { !it.isNullOrBlank() && it.plainText.isNotEmpty() }.orEmpty().take(8000)
+        if (announcement && (body.isNotEmpty() || url.isNotEmpty())) return AlertRoute(title, body, n.timecreated ?: 0L, url)
+        return routed ?: if (url.isNotEmpty()) WebRoute(url, title) else null
     }
 }

@@ -82,7 +82,12 @@ object FlexBoolSerializer : KSerializer<Boolean> {
     val timecreated: Long? = null,
     val read: Boolean? = null,
     val contexturl: String? = null,
-    val component: String? = null
+    val component: String? = null,
+    val eventtype: String? = null,
+    val fullmessage: String? = null,
+    val fullmessagehtml: String? = null,
+    val text: String? = null,
+    val customdata: kotlinx.serialization.json.JsonElement? = null   // forum alerts carry the discussion id here
 )
 
 @Serializable data class DiscResp(val discussions: List<Discussion> = emptyList())

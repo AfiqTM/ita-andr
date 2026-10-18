@@ -221,7 +221,7 @@ fun AssignmentsTabScreen(go: Go) {
                                 val on = model.range == r
                                 T(r.title, if (on) Theme.onAccent else Theme.txt, 13, FontWeight.SemiBold,
                                     Modifier.clip(CircleShape).background(if (on) Theme.accent else Theme.surface2)
-                                        .clickable { model.chooseRange(r) }.padding(horizontal = 12.dp, vertical = 6.dp))
+                                        .clickable { model.chooseRange(r) }.padding(horizontal = 11.dp, vertical = 5.dp), maxLines = 1)
                             }
                         }
                     }
