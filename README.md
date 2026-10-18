@@ -53,7 +53,6 @@ Sign-in uses Google's Authorization API (`play-services-auth`), not a hand-made 
 
 Not ported yet:
 
-* **Animated theme effects**: the gunshot greeting, glitch and the Terminal text glow (the static overlays are done).
 * **Offline form for never-opened assignments**: with no saved copy of an assignment, the iOS app shows a basic text + files form; Android needs the assignment to have been opened online once.
 
 ## Differences to know about
@@ -64,3 +63,15 @@ Not ported yet:
 * Add the widget from the launcher's widget picker ("iTa'leem").
 
 > This port was written without being able to compile it in the authoring environment. Expect to fix a few small compile errors on the first build.
+
+## Added in the fifth round (v1.3)
+
+* **Greeting intro** (`Greeting.kt`, port of `GreetingBar` in the iOS `Themes.swift`): Red Dead = muzzle flash + bullet that uncovers "Hello, <name>"; Retro = Pac-Man and the ghost eating the dots under the text; Terminal = symbols that lock into letters behind a block cursor. Plays once per launch per theme, none in Dark / Light, skipped when system animations are off. Terminal headings also get the text glow, Retro headings the hard block shadow.
+* **Red Dead look matched to iOS**: torn-paper red banner on cards (`tornBandPath`), Chinese Rocks x1.1 with 0.9 tracking and Zilla Slab x1.08, white cover titles, white star, outlined activity icons, Rocks course tabs with the To-Do count (To-Do / My Drive tabs only when something is saved), centred nav titles in each theme's lettering, cover photo dim / saturation / tint per theme.
+* **Web pages follow the theme** (`WebTheme.kt`): the Website tab and every activity page get the theme's colours and fonts (app fonts are served to the page by `shouldInterceptRequest`).
+* **Themes screen**: each theme's name is written in that theme's own font.
+* Version 1.3 (versionCode 4).
+
+### Installing over an older build
+
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE` is about the *signing key*, not the version. Without `italeem.keystore` in the repo root, every GitHub Actions run signs with a new random debug key, so no two CI builds can update each other. Add your `debug.keystore` as `italeem.keystore` (see above) once, uninstall the old app once (`adb uninstall com.afiq.italeem`), and every later build installs over the previous one.

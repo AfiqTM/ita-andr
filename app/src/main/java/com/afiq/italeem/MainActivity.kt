@@ -294,7 +294,7 @@ private fun MainTabs(go: Go) {
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
-                Tab.COURSES -> RdrFontScope(RdrFont.ROCKS) { CoursesScreen(go) }
+                Tab.COURSES -> CoursesScreen(go)   // Red Dead: titles in Rocks, running text in Zilla (like iOS)
                 Tab.ASSIGNMENTS -> AssignmentsTabScreen(go)
                 Tab.ALERTS -> AlertsScreen(go)
                 Tab.WEBSITE -> SiteBrowserScreen(app.browser)
@@ -313,7 +313,8 @@ private fun MainTabs(go: Go) {
 private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -> Unit) {
     val tabs = Tab.values()
     BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        val labelSize = if (maxWidth < 390.dp) 10 else 11      // smaller phones: slightly smaller labels so nothing is cut off
+        val rdr = ThemeStore.theme == AppTheme.RED_DEAD
+        val labelSize = if (rdr) (if (maxWidth < 390.dp) 12 else 13) else if (maxWidth < 390.dp) 10 else 11      // smaller phones: slightly smaller labels so nothing is cut off
         val shape = RoundedCornerShape(34.dp)
         val barBg = lerp(Theme.surface, Theme.line, 0.8f)
         val pill = lerp(barBg, Theme.accent, if (ThemeStore.theme.light) 0.18f else 0.24f)   // selected tab: bar colour tinted with the theme accent

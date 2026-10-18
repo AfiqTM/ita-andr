@@ -21,10 +21,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -67,23 +69,30 @@ class Palette(
 
 enum class AppTheme(
     val key: String, val title: String, val detail: String, val light: Boolean, val mono: Boolean,
-    val palette: Palette, val covers: List<Pair<Long, Long>>, val coverDim: Float
+    val palette: Palette, val covers: List<Pair<Long, Long>>
 ) {
     DARK("dark", "Dark", "True black with the tan accent. Easy on the eyes at night.", false, false, Palette.dark,
-        listOf(0x5A4630L to 0x9C8156L, 0x2F4858L to 0x5D8AA8L, 0x5B3A47L to 0xA06A7EL,
-            0x2F5240L to 0x5E9478L, 0x5E4A25L to 0xB58F45L, 0x3D3B66L to 0x7A78C2L), 0.8f),
+        listOf(0x1b1712L to 0x3a2f22L, 0x14181cL to 0x2c3a46L, 0x1a1417L to 0x3d2a33L,
+            0x121a16L to 0x263b2fL, 0x181510L to 0x4a3a22L, 0x15151cL to 0x302f4aL)),
     LIGHT("light", "Light", "Warm off-white with a deeper tan accent. Easier to read in bright light.", true, false, Palette.light,
         listOf(0xF1E8DAL to 0xE0CFB4L, 0xDFE8F0L to 0xC3D4E2L, 0xF0DFE5L to 0xE0C3CFL,
-            0xDDECE3L to 0xBFD9C9L, 0xF2E9CFL to 0xE3CFA0L, 0xE2E2F1L to 0xC9C8E6L), 1f),
+            0xDDECE3L to 0xBFD9C9L, 0xF2E9CFL to 0xE3CFA0L, 0xE2E2F1L to 0xC9C8E6L)),
     TERMINAL("terminal", "Terminal", "Terminal look: near-black, neon green and a monospaced font.", false, true, Palette.terminal,
         listOf(0x03120AL to 0x0B3A1CL, 0x021512L to 0x0A3A35L, 0x0A1204L to 0x2A3F0AL,
-            0x041208L to 0x0F4A24L, 0x02130FL to 0x0C4040L, 0x0A1005L to 0x1E3A12L), 0.75f),
+            0x041208L to 0x0F4A24L, 0x02130FL to 0x0C4040L, 0x0A1005L to 0x1E3A12L)),
     RETRO("retro", "Retro", "Old-school arcade: black and olive tiles, yellow accent, hard pixel edges and a pixel-style font.", false, true, Palette.retro,
         listOf(0x0E0D00L to 0x2B2700L, 0x0A0A0AL to 0x2A2A18L, 0x140A00L to 0x3D2600L,
-            0x081000L to 0x24330AL, 0x100012L to 0x2E1A36L, 0x00101AL to 0x0A2E44L), 0.85f),
+            0x081000L to 0x24330AL, 0x100012L to 0x2E1A36L, 0x00101AL to 0x0A2E44L)),
     RED_DEAD("reddead", "Red Dead Redemption 2", "Rockstar-poster look: black and red, stencil-style caps headings, flat cards with a red banner strip.", false, false, Palette.redDead,
         listOf(0x030303L to 0x1A0605L, 0x050303L to 0x220706L, 0x030303L to 0x140404L,
-            0x060303L to 0x260807L, 0x040404L to 0x1E0605L, 0x030202L to 0x160505L), 0.6f)
+            0x060303L to 0x260807L, 0x040404L to 0x1E0605L, 0x030202L to 0x160505L));
+
+    // Photo covers: dimmed / tinted per theme (same values as the iOS app)
+    val coverBrightness: Float get() = when (this) { DARK -> -0.2f; LIGHT -> 0f; TERMINAL -> -0.25f; RETRO -> -0.15f; RED_DEAD -> -0.4f }
+    val coverSaturation: Float get() = when (this) { TERMINAL -> 0.6f; RETRO -> 0.9f; RED_DEAD -> 0.3f; else -> 1f }
+    val coverTint: Long? get() = when (this) { TERMINAL -> 0x1FBF55; RETRO -> 0xFFE628; RED_DEAD -> 0xC4281C; else -> null }
+    /** The star on a cover sits on a dark circle, so it needs a bright accent in every theme (white for Red Dead) */
+    val onCoverAccent: Long get() = when (this) { TERMINAL -> Palette.terminal.accent; RETRO -> Palette.retro.accent; RED_DEAD -> 0xFFFFFF; else -> Palette.dark.accent }
 }
 
 /** The chosen theme. Reading `theme` inside a composable makes it redraw when the theme changes. */
@@ -273,12 +282,33 @@ fun Modifier.glowCard(radius: Dp = 14.dp): Modifier {
     when (p.card) {
         CardStyle.GLOW -> {}
         CardStyle.PIXEL -> m = m.border(2.dp, line, shape)
-        CardStyle.WESTERN -> m = m.border(1.dp, line, shape).drawBehind {
-            drawRect(c(p.accent), size = androidx.compose.ui.geometry.Size(size.width, 4.dp.toPx()))
+        CardStyle.WESTERN -> m = m.border(1.dp, line, shape).drawWithContent {
+            drawContent()
+            // red banner along the top edge with a torn-paper lower edge (same pattern as the iOS TornBand)
+            drawPath(tornBandPath(size.width, 9.dp.toPx()), c(p.accent))
         }
         else -> m = m.border(1.dp, line, shape)
     }
     return m
+}
+
+/** Banner whose bottom edge is ragged like torn paper; fixed pattern, so it never changes between redraws */
+fun tornBandPath(w: Float, h: Float): androidx.compose.ui.graphics.Path {
+    var seed = 0xC0FFEEL
+    fun next(): Float {
+        seed = seed * 6364136223846793005L + 1442695040888963407L
+        return (seed ushr 40).toFloat() / (1 shl 24).toFloat()
+    }
+    val p = androidx.compose.ui.graphics.Path()
+    p.moveTo(0f, 0f); p.lineTo(w, 0f)
+    var x = w
+    p.lineTo(x, h * 0.6f)
+    while (x > 0f) {
+        x = maxOf(0f, x - (3f + next() * 7f) * (h / 9f))
+        p.lineTo(x, h * (0.35f + next() * 0.65f))
+    }
+    p.close()
+    return p
 }
 
 fun Modifier.bottomLine(color: Color = Theme.line): Modifier = drawBehind {
@@ -319,7 +349,7 @@ private fun themedFont(size: Int, weight: FontWeight?, mono: Boolean, mode: RdrF
     return when {
         t == AppTheme.RED_DEAD -> when (mode) {
             RdrFont.ROCKS -> RocksFamily
-            RdrFont.BODY -> if (size >= 20) RocksFamily else ZillaFamily
+            RdrFont.BODY -> if (size >= 20 || headingOverride == true) RocksFamily else ZillaFamily
             RdrFont.AUTO -> if (headingOverride ?: heading) RocksFamily else ZillaFamily
         }
         mono -> FontFamily.Monospace
@@ -341,17 +371,37 @@ fun T(
     align: TextAlign? = null,
     mono: Boolean = false,
     heading: Boolean? = null,     // Red Dead only: force title (true) / body (false) font instead of guessing from size
-    clip: Boolean = false         // never wrap or add "...", just cut (nav bar labels)
+    clip: Boolean = false,        // never wrap or add "...", just cut (nav bar labels)
+    rich: androidx.compose.ui.text.AnnotatedString? = null   // styled text (used by the Terminal greeting)
 ) {
     val rdrMode = LocalRdrFont.current
-    Text(
-        text = text.decodedEntities, color = color, fontSize = size.sp, fontWeight = weight, modifier = modifier,
-        maxLines = maxLines, softWrap = !clip,
+    val theme = ThemeStore.theme
+    val fam = themedFont(size, weight, mono, rdrMode, heading)
+    // same size / spacing tweaks as the iOS app: Chinese Rocks x1.1 with 0.9 pt tracking, Zilla Slab x1.08
+    val scale = if (fam === RocksFamily) 1.1f else if (fam === ZillaFamily) 1.08f else 1f
+    val isHeading = size >= 20 || (size >= 15 && (weight ?: FontWeight.Normal) >= FontWeight.SemiBold) || heading == true
+    val d = LocalDensity.current
+    val shadow = when {
+        theme == AppTheme.TERMINAL && isHeading -> androidx.compose.ui.graphics.Shadow(Theme.accent.copy(alpha = 0.55f), blurRadius = with(d) { 4.dp.toPx() })
+        theme == AppTheme.RETRO && fam === PixelFamily && isHeading ->
+            androidx.compose.ui.graphics.Shadow(c(theme.palette.glow), Offset(with(d) { 2.dp.toPx() }, with(d) { 2.dp.toPx() }), 0f)
+        else -> null
+    }
+    val style = if (shadow != null) LocalTextStyle.current.copy(shadow = shadow) else LocalTextStyle.current
+    val common = Triple(text.decodedEntities, (size * scale).sp, if (fam === RocksFamily) 0.9.sp else androidx.compose.ui.unit.TextUnit.Unspecified)
+    if (rich != null) Text(
+        rich, color = color, fontSize = common.second, fontWeight = weight, modifier = modifier,
+        maxLines = maxLines, softWrap = !clip, letterSpacing = common.third, style = style,
+        overflow = if (clip || maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
+        fontFamily = fam
+    ) else Text(
+        text = common.first, color = color, fontSize = common.second, fontWeight = weight, modifier = modifier,
+        maxLines = maxLines, softWrap = !clip, letterSpacing = common.third, style = style,
         overflow = if (clip || maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
         fontStyle = if (italic) FontStyle.Italic else null,
         textDecoration = if (strike) TextDecoration.LineThrough else null,
         textAlign = align,
-        fontFamily = themedFont(size, weight, mono, rdrMode, heading)
+        fontFamily = fam
     )
 }
 
@@ -477,6 +527,26 @@ fun Refreshable(onRefresh: suspend () -> Unit, modifier: Modifier = Modifier, co
     ) { content() }
 }
 
+/** Nav-bar title in the theme's own lettering (iOS: Chinese Rocks 28 / pixel bold / mono semibold / system semibold) */
+@Composable
+fun ScreenTitle(title: String, modifier: Modifier = Modifier) {
+    val s = title.decodedEntities
+    val col = Theme.txt
+    val d = LocalDensity.current
+    when (ThemeStore.theme) {
+        AppTheme.RED_DEAD -> Text(s, color = col, fontFamily = RocksFamily, fontSize = 26.sp, letterSpacing = 1.2.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+        AppTheme.RETRO -> Text(s, color = col, fontFamily = PixelFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+            style = LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(c(Palette.retro.glow), Offset(with(d) { 2.dp.toPx() }, with(d) { 2.dp.toPx() }), 0f)),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+        AppTheme.TERMINAL -> Text(s, color = col, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+            style = LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Theme.accent.copy(alpha = 0.6f), blurRadius = with(d) { 5.dp.toPx() })),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+        else -> Text(s, color = col, fontFamily = SfTextFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    }
+}
+
 /** Pushed screen with a dark top bar and back arrow. */
 @Composable
 fun DetailScaffold(
@@ -489,8 +559,8 @@ fun DetailScaffold(
     Scaffold(
         containerColor = Theme.bg,
         topBar = {
-            TopAppBar(
-                title = { Text(title.decodedEntities, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+            CenterAlignedTopAppBar(
+                title = { ScreenTitle(title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Theme.txt) }
                 },

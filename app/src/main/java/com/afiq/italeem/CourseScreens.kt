@@ -16,6 +16,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,22 +44,27 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 
-enum class CourseTab(val label: String) { COURSE("Course"), PARTICIPANTS("Participants"), DRIVE("My Drive"), GRADES("Grades"), TODO("To-Do") }
+enum class CourseTab(val label: String) { COURSE("Course"), PARTICIPANTS("Participants"), DRIVE("My Drive"), TODO("To-Do"), GRADES("Grades") }
 
 @Composable
 fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go) {
     var picked by remember { mutableStateOf(CourseTab.COURSE) }
-    // My Drive only appears when something is saved for this subject
+    // My Drive / To-Do only appear when something is saved for this subject (same as the iOS app)
     val driveCount = DriveLibrary.files(courseId).size
-    val tabs = CourseTab.values().filter { it != CourseTab.DRIVE || driveCount > 0 }
+    val todoCount = TodoStore.visible().count { it.completedAt == null && it.courseId == courseId }
+    val tabs = CourseTab.values().filter { (it != CourseTab.DRIVE || driveCount > 0) && (it != CourseTab.TODO || todoCount > 0) }
     val tab = if (picked in tabs) picked else CourseTab.COURSE
-    DetailScaffold(title, onBack) { pad ->
+    DetailScaffold(title.replace("_", " "), onBack) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (t in tabs) {
-                    T(t.label, if (tab == t) Theme.accent else Theme.muted, 15,
-                        if (tab == t) FontWeight.SemiBold else FontWeight.Normal,
-                        Modifier.clickable { picked = t }.padding(vertical = 4.dp))
+                    Row(Modifier.clickable { picked = t }, verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        T(t.label, if (tab == t) Theme.accent else Theme.muted, 17,
+                            if (tab == t) FontWeight.SemiBold else FontWeight.Normal, heading = true)
+                        if (t == CourseTab.TODO) CountBadge(todoCount)
+                    }
                 }
             }
             when (tab) {
@@ -95,7 +109,7 @@ private fun SectionCard(courseId: Int, s: CourseSection, go: Go) {
     Column(Modifier.fillMaxWidth().glowCard()) {
         Row(Modifier.fillMaxWidth().background(Theme.titleBar).clickable { open = !open }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            T(s.name.ifEmpty { "General" }, Theme.txt, 15, FontWeight.SemiBold, Modifier.weight(1f))
+            T(s.name.ifEmpty { "General" }, Theme.txt, if (ThemeStore.theme == AppTheme.RED_DEAD) 20 else 16, FontWeight.SemiBold, Modifier.weight(1f), heading = true)
             Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = Theme.accent)
         }
         if (open) s.modules.filter { it.uservisible != false }.forEach { ModuleRow(courseId, it, go) }
@@ -103,15 +117,15 @@ private fun SectionCard(courseId: Int, s: CourseSection, go: Go) {
 }
 
 private fun iconFor(modname: String): ImageVector = when (modname) {
-    "assign" -> Icons.Filled.Edit
-    "forum" -> Icons.Filled.Forum
-    "resource" -> Icons.Filled.Description
-    "folder" -> Icons.Filled.Folder
-    "url" -> Icons.Filled.Link
-    "quiz" -> Icons.Filled.Quiz
-    "page" -> Icons.Filled.Article
-    "attendance" -> Icons.Filled.CheckCircle
-    else -> Icons.Filled.GridView
+    "assign" -> Icons.Outlined.EditNote
+    "forum" -> Icons.Outlined.Forum
+    "resource" -> Icons.Outlined.Description
+    "folder" -> Icons.Outlined.Folder
+    "url" -> Icons.Outlined.Link
+    "quiz" -> Icons.Outlined.HelpOutline
+    "page" -> Icons.Outlined.Article
+    "attendance" -> Icons.Outlined.CheckCircle
+    else -> Icons.Outlined.GridView
 }
 
 @Composable

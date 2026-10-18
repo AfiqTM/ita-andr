@@ -32,7 +32,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.*
 
 /**
- * The Website tab: the iTa'leem site shown exactly as in a normal browser. One WebView lives for the whole app
+ * The Website tab: the iTa'leem site, drawn in the app theme's colours and fonts (see WebTheme). One WebView lives for the whole app
  * session, so switching tabs never reloads or loses the page.
  */
 class SiteBrowser(private val ctx: Context) {
@@ -63,14 +63,18 @@ class SiteBrowser(private val ctx: Context) {
         settings.setSupportMultipleWindows(false)
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-        setBackgroundColor(android.graphics.Color.BLACK)
+        setBackgroundColor(themeBg())
 
         webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                WebTheme.intercept(ctx, request.url)
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 isLoading = true; currentUrl = url
+                view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
             }
             override fun onPageFinished(view: WebView, url: String?) {
                 isLoading = false
+                view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
                 canGoBack = view.canGoBack(); canGoForward = view.canGoForward()
                 currentUrl = url
                 if (url != null) handleFinish(url)
@@ -117,6 +121,16 @@ class SiteBrowser(private val ctx: Context) {
                 notice = "Download failed: ${e.message}"
             }
         }
+    }
+
+    private fun themeBg(): Int = android.graphics.Color.rgb(
+        ((ThemeStore.theme.palette.bg shr 16) and 255).toInt(), ((ThemeStore.theme.palette.bg shr 8) and 255).toInt(),
+        (ThemeStore.theme.palette.bg and 255).toInt())
+
+    /** Re-skins the page that is open (and the empty background) after a theme switch */
+    fun applyTheme() {
+        webView.setBackgroundColor(themeBg())
+        webView.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
     }
 
     // ---- loading / sign-in ----
@@ -264,6 +278,7 @@ fun SiteBrowserScreen(browser: SiteBrowser) {
     val ctx = LocalContext.current
     LaunchedEffect(app.site?.userid) { browser.startIfNeeded(app.site?.userid ?: 0) }
     BackHandler(enabled = browser.canGoBack) { browser.webView.goBack() }
+    LaunchedEffect(ThemeStore.theme) { browser.applyTheme() }
 
     Column(Modifier.fillMaxSize().background(Theme.bg)) {
         if (browser.isLoading) {
@@ -308,7 +323,7 @@ fun SiteBrowserScreen(browser: SiteBrowser) {
 // MARK: - Any other web page (quizzes, pages, attendance report, notification links ...)
 
 @Composable
-fun WebPage(url: String, theme: Boolean = false, modifier: Modifier = Modifier) {
+fun WebPage(url: String, theme: Boolean = true, modifier: Modifier = Modifier) {
     val startUrl = url   // (inside WebView.apply, a bare `url` would mean WebView.getUrl())
     var web: WebView? by remember { mutableStateOf(null) }
     var pct by remember { mutableFloatStateOf(0f) }
@@ -326,16 +341,20 @@ fun WebPage(url: String, theme: Boolean = false, modifier: Modifier = Modifier) 
                 val w = WebView(c).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    setBackgroundColor(android.graphics.Color.BLACK)
+                    setBackgroundColor(android.graphics.Color.rgb(
+                        ((ThemeStore.theme.palette.bg shr 16) and 255).toInt(), ((ThemeStore.theme.palette.bg shr 8) and 255).toInt(),
+                        (ThemeStore.theme.palette.bg and 255).toInt()))
                     CookieManager.getInstance().setAcceptCookie(true)
                     webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                            if (theme) WebTheme.intercept(c, request.url) else null
                         override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) {
                             loading = true
-                            if (theme) view.evaluateJavascript(WebTheme.js, null)
+                            if (theme) view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
                         }
                         override fun onPageFinished(view: WebView, u: String?) {
                             loading = false
-                            if (theme) view.evaluateJavascript(WebTheme.js, null)
+                            if (theme) view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
                         }
                     }
                     webChromeClient = object : WebChromeClient() {

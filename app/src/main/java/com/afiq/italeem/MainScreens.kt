@@ -182,13 +182,8 @@ fun CoursesScreen(go: Go) {
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-                        T("Hello,", Theme.muted, 20)
-                        T(firstTwoNames, Theme.accent, 20, FontWeight.SemiBold)
-                    }
-                    MessagesButton { go(ChatsRoute) }
-                }
+                // intro animation per theme (Greeting.kt): gunshot, Pac-Man or decoding symbols
+                GreetingBar("Hello,", firstTwoNames) { MessagesButton { go(ChatsRoute) } }
             }
             item {
                 // search bar
@@ -242,7 +237,7 @@ fun CoursesScreen(go: Go) {
                                 .background(Color.Black.copy(alpha = 0.45f))
                         ) {
                             Icon(if (starred) Icons.Filled.Star else Icons.Filled.StarBorder, if (starred) "Unstar" else "Star",
-                                tint = if (starred) Theme.accent else Color.White.copy(alpha = 0.85f))
+                                tint = if (starred) Color(0xFF000000L or ThemeStore.theme.onCoverAccent) else Color.White.copy(alpha = 0.85f))
                         }
                     }
                     DropdownMenu(expanded = menuFor == c.id, onDismissRequest = { menuFor = null }) {
@@ -279,13 +274,13 @@ fun CourseCard(course: Course) {
                 SubcomposeAsyncImage(
                     model = MoodleAPI.fileURL(img), contentDescription = null,
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                    colorFilter = ThemeStore.theme.coverDim.let { d -> ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(d, d, d, 1f) }) },
+                    colorFilter = coverFilter(ThemeStore.theme),
                     loading = { DefaultCover(course) }, error = { DefaultCover(course) }
                 )
             } else DefaultCover(course)
         }
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            T(course.fullname, Theme.txt, 15, FontWeight.SemiBold)
+            T(course.fullname.replace("_", " "), Theme.txt, 15, FontWeight.SemiBold)
             course.progress?.let { p ->
                 val frac = (p / 100).toFloat().coerceIn(0f, 1f)
                 Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Theme.line)) {
@@ -338,22 +333,35 @@ fun BookGlyph(tint: Color, modifier: Modifier = Modifier) {
     }
 }
 
+/** Saturation, brightness and a multiply tint per theme, the same values as the iOS cover photos */
+private fun coverFilter(t: AppTheme): ColorFilter {
+    val sat = t.coverSaturation
+    val b = t.coverBrightness * 255f
+    val lr = 0.213f; val lg = 0.715f; val lb = 0.072f
+    val tint = t.coverTint
+    fun k(shift: Int): Float = if (tint == null) 1f else 0.6f + 0.4f * (((tint shr shift) and 0xFF) / 255f)
+    val sr = k(16); val sg = k(8); val sb = k(0)
+    val a = (1 - sat)
+    val m = floatArrayOf(
+        sr * (lr * a + sat), sr * lg * a, sr * lb * a, 0f, b * sr,
+        sg * lr * a, sg * (lg * a + sat), sg * lb * a, 0f, b * sg,
+        sb * lr * a, sb * lg * a, sb * (lb * a + sat), 0f, b * sb,
+        0f, 0f, 0f, 1f, 0f
+    )
+    return ColorFilter.colorMatrix(ColorMatrix(m))
+}
+
 // Used when a course has no (usable) image: a tonal gradient picked per course, from the current theme
 @Composable
 fun DefaultCover(course: Course) {
     val t = ThemeStore.theme
     val p = t.covers[Math.abs(course.id) % t.covers.size]
-    val fg = if (t.light) Theme.txt else Color.White
-    // Dark theme: dim the tonal gradient like the iOS app does (near-black on the left, soft tint on the right)
-    fun tone(v: Long): Color {
-        val k = if (t == AppTheme.DARK) 0.36f else 1f
-        val r = ((v shr 16) and 0xFF) * k; val g = ((v shr 8) and 0xFF) * k; val b = (v and 0xFF) * k
-        return Color(r.toInt(), g.toInt(), b.toInt())
-    }
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tone(p.first), tone(p.second))))) {
-        BookGlyph(fg.copy(alpha = 0.14f), Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 20.dp))
-        T(course.shortname ?: course.fullname, Theme.accent, 20, FontWeight.Bold,
-            Modifier.align(Alignment.BottomStart).padding(14.dp), maxLines = 1)
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF000000L or p.first), Color(0xFF000000L or p.second))))) {
+        BookGlyph(Theme.accent.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp))
+        T((course.shortname ?: course.fullname).replace("_", " "),
+            if (t == AppTheme.RED_DEAD) Color.White else Theme.accent.copy(alpha = 0.92f),
+            if (t == AppTheme.RETRO) 19 else 22, FontWeight.Bold,
+            Modifier.align(Alignment.BottomStart).padding(14.dp), maxLines = 1, heading = true)
     }
 }
 

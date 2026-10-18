@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,7 +48,7 @@ fun OthersScreen(go: Go) {
     val pending = TodoStore.visible().count { it.completedAt == null }
 
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), Alignment.Center) { T("Others", Theme.txt, 18, FontWeight.SemiBold) }
+        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), Alignment.Center) { ScreenTitle("Others") }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(Modifier.fillMaxWidth().glowCard()) {
@@ -178,6 +179,17 @@ fun ThemesScreen(onBack: () -> Unit) {
     }
 }
 
+/** The theme's name in that theme's own lettering, whatever theme is active right now (iOS ThemeCard.nameFont) */
+@Composable
+private fun ThemeName(t: AppTheme, modifier: Modifier) {
+    when (t) {
+        AppTheme.TERMINAL -> Text(t.title, color = Theme.txt, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, modifier = modifier)
+        AppTheme.RETRO -> Text(t.title, color = Theme.txt, fontFamily = PixelFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = modifier)
+        AppTheme.RED_DEAD -> Text(t.title, color = Theme.txt, fontFamily = RocksFamily, fontSize = (22 * 1.1f).sp, letterSpacing = 0.9.sp, modifier = modifier)
+        else -> Text(t.title, color = Theme.txt, fontFamily = SfDisplayFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, modifier = modifier)
+    }
+}
+
 @Composable
 private fun ThemeCard(t: AppTheme, selected: Boolean, onPick: () -> Unit) {
     val p = t.palette
@@ -189,7 +201,7 @@ private fun ThemeCard(t: AppTheme, selected: Boolean, onPick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T(t.title, Theme.txt, 17, FontWeight.SemiBold, Modifier.weight(1f))
+            ThemeName(t, Modifier.weight(1f))
             if (selected) Icon(Icons.Filled.CheckCircle, "Selected", tint = Theme.accent)
         }
         // little preview of the theme's own colours
