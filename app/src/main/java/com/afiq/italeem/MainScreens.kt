@@ -453,7 +453,7 @@ fun AlertsScreen(go: Go) {
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         T(n.subject ?: "Notification", Theme.txt, 15, if (r) FontWeight.Normal else FontWeight.SemiBold)
-                        n.smallmessage?.takeIf { it.isNotEmpty() }?.let { T(it.plainText, Theme.muted, 12, maxLines = 3) }
+                        n.smallmessage?.takeIf { it.plainText.isNotEmpty() }?.let { HT(it, Theme.muted, 12, maxLines = 3) }
                         T(fmt(n.timecreated), Theme.muted, 11)
                     }
                 }

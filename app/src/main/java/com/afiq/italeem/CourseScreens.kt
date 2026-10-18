@@ -131,8 +131,8 @@ private fun iconFor(modname: String): ImageVector = when (modname) {
 @Composable
 private fun ModuleRow(courseId: Int, m: Module, go: Go) {
     if (m.modname == "label") {
-        m.description?.plainText?.takeIf { it.isNotEmpty() }?.let {
-            T(it, Theme.muted, 15, modifier = Modifier.fillMaxWidth().padding(14.dp))
+        m.description?.takeIf { it.plainText.isNotEmpty() }?.let {
+            HT(it, Theme.muted, 15, modifier = Modifier.fillMaxWidth().padding(14.dp))
         }
         return
     }
@@ -289,7 +289,7 @@ fun ForumScreen(forumId: Int, title: String, onBack: () -> Unit, go: Go) {
                     }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         T(d.name ?: d.subject ?: "Discussion", Theme.txt, 15, FontWeight.SemiBold)
                         T("${d.userfullname ?: ""} \u00B7 ${fmt(d.created, time = false)}", Theme.muted, 12)
-                        d.message?.plainText?.takeIf { it.isNotEmpty() }?.let { T(it, Theme.muted, 15, maxLines = 4) }
+                        d.message?.takeIf { it.plainText.isNotEmpty() }?.let { HT(it, Theme.muted, 15, maxLines = 4) }
                         d.numreplies?.takeIf { it > 0 }?.let { T("$it replies", Theme.accent, 12) }
                     }
                 }
@@ -319,7 +319,7 @@ fun PostsScreen(discussionId: Int, title: String, onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().glowCard(12.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     T(p.subject ?: "", Theme.txt, 15, FontWeight.SemiBold)
                     T("${p.author?.fullname ?: ""} \u00B7 ${fmt(p.timecreated)}", Theme.muted, 12)
-                    T((p.message ?: "").plainText, Theme.txt)
+                    HT(p.message ?: "", Theme.txt)
                 }
             }
             if (loading) item { Spinner() }

@@ -27,6 +27,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -251,6 +256,79 @@ val String.plainText: String
         return s.decodedEntities.trim()
     }
 
+
+// MARK: - Clickable links
+
+private val urlRe = Regex("""(?i)\b((?:https?://|www\.)[^\s<>"']+)""")
+private val anchorRe = Regex("""(?is)<a\s[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""")
+private val trailPunct = ".,;:!?)]}'\"\u201D\u2019"
+
+private fun linkStyle(color: Color) = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))
+
+private fun normUrl(u: String): String = if (u.startsWith("www.", true)) "https://$u" else u
+
+/** Appends [text] to the builder, turning bare URLs (http://, https://, www.) into tappable links */
+private fun AnnotatedString.Builder.appendLinked(text: String, color: Color) {
+    var last = 0
+    for (m in urlRe.findAll(text)) {
+        var url = m.groupValues[1]
+        // drop trailing punctuation that belongs to the sentence, not the link
+        while (url.isNotEmpty() && url.last() in trailPunct) url = url.dropLast(1)
+        if (url.length < 5) continue
+        append(text.substring(last, m.range.first))
+        withLink(LinkAnnotation.Url(normUrl(url), linkStyle(color))) { append(url) }
+        last = m.range.first + url.length
+    }
+    append(text.substring(last))
+}
+
+/** Plain text with every bare URL made clickable */
+fun String.linkified(color: Color): AnnotatedString = buildAnnotatedString { appendLinked(this@linkified, color) }
+
+val String.hasLink: Boolean get() = contains("http", true) || contains("www.", true)
+
+/** Moodle HTML -> text that keeps links: <a href> anchors become clickable (even when the label is not the URL),
+ *  and bare URLs in the remaining text are linkified too. */
+fun String.richHtml(color: Color): AnnotatedString {
+    val br = Regex("<br\\s*/?>|</p>|</div>|</li>", RegexOption.IGNORE_CASE)
+    fun strip(t: String) = t.replace(br, "\n").replace(Regex("<[^>]+>"), "").decodedEntities
+    val src = this
+    val out = buildAnnotatedString {
+        var last = 0
+        for (m in anchorRe.findAll(src)) {
+            val before = strip(src.substring(last, m.range.first))
+            appendLinked(before, color)
+            val href = m.groupValues[1].decodedEntities.trim()
+            val label = strip(m.groupValues[2]).trim().ifEmpty { href }
+            if (href.startsWith("http", true) || href.startsWith("www.", true) || href.startsWith("mailto:", true))
+                withLink(LinkAnnotation.Url(normUrl(href), linkStyle(color))) { append(label) }
+            else append(label)
+            last = m.range.last + 1
+        }
+        appendLinked(strip(src.substring(last)), color)
+    }
+    return out.trim()
+}
+
+private fun AnnotatedString.trim(): AnnotatedString {
+    val t = text
+    val a = t.indexOfFirst { !it.isWhitespace() }
+    if (a < 0) return AnnotatedString("")
+    val b = t.indexOfLast { !it.isWhitespace() } + 1
+    return subSequence(a, b)
+}
+
+/** Text composable for raw Moodle HTML: shows it as plain text with tappable links */
+@Composable
+fun HT(
+    html: String,
+    color: Color = Theme.txt,
+    size: Int = 15,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    linkColor: Color = Theme.accent
+) = T("", color, size, modifier = modifier, maxLines = maxLines, rich = html.richHtml(linkColor))
+
 fun fmt(ts: Long?, time: Boolean = true): String {
     if (ts == null || ts <= 0) return "-"
     val f = if (time) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
@@ -372,7 +450,8 @@ fun T(
     mono: Boolean = false,
     heading: Boolean? = null,     // Red Dead only: force title (true) / body (false) font instead of guessing from size
     clip: Boolean = false,        // never wrap or add "...", just cut (nav bar labels)
-    rich: androidx.compose.ui.text.AnnotatedString? = null   // styled text (used by the Terminal greeting)
+    rich: androidx.compose.ui.text.AnnotatedString? = null,   // styled text (used by the Terminal greeting)
+    linkColor: Color? = null    // colour of tappable links inside plain text (default: theme accent)
 ) {
     val rdrMode = LocalRdrFont.current
     val theme = ThemeStore.theme
@@ -389,8 +468,9 @@ fun T(
     }
     val style = if (shadow != null) LocalTextStyle.current.copy(shadow = shadow) else LocalTextStyle.current
     val common = Triple(text.decodedEntities, (size * scale).sp, if (fam === RocksFamily) 0.9.sp else androidx.compose.ui.unit.TextUnit.Unspecified)
-    if (rich != null) Text(
-        rich, color = color, fontSize = common.second, fontWeight = weight, modifier = modifier,
+    val shown = rich ?: if (!clip && common.first.hasLink) common.first.linkified(linkColor ?: Theme.accent) else null
+    if (shown != null) Text(
+        shown, color = color, fontSize = common.second, fontWeight = weight, modifier = modifier,
         maxLines = maxLines, softWrap = !clip, letterSpacing = common.third, style = style,
         overflow = if (clip || maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
         fontFamily = fam

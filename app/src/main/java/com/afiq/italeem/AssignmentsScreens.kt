@@ -415,8 +415,8 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                     InfoRow("Grading status", grading)
                     if (grade.isNotEmpty()) InfoRow("Grade", grade.plainText)
                 }
-                a.intro?.plainText?.takeIf { it.isNotEmpty() }?.let {
-                    T(it, Theme.txt, modifier = Modifier.fillMaxWidth().glowCard().padding(16.dp))
+                a.intro?.takeIf { it.plainText.isNotEmpty() }?.let {
+                    HT(it, Theme.txt, modifier = Modifier.fillMaxWidth().glowCard().padding(16.dp))
                 }
                 // lecturer's attached files (same as the "attachments" shown on the Moodle website)
                 val intro = (a.introattachments ?: emptyList()).filter { it.fileurl != null }

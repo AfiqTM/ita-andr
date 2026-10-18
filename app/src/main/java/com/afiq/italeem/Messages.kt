@@ -433,6 +433,7 @@ fun ChatThreadScreen(convIdInitial: Int, toUser: Int?, title: String, type: Int,
                                     } }
                                     val shape = RoundedCornerShape(18.dp)
                                     T(text, if (mine) Theme.onAccent else Theme.txt,
+                                        linkColor = if (mine) Theme.onAccent else Theme.accent,
                                         modifier = Modifier.clip(shape)
                                             .background(if (mine) Theme.accent else Theme.surface2)
                                             .then(if (mine) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.08f), shape))

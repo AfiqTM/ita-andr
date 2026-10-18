@@ -68,7 +68,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
             val q = quiz
             Column(Modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (q != null) {
-                    q.intro?.plainText?.takeIf { it.isNotEmpty() }?.let { T(it, color = Theme.txt, size = 15) }
+                    q.intro?.takeIf { it.plainText.isNotEmpty() }?.let { HT(it, color = Theme.txt, size = 15) }
                     if ((q.timeopen ?: 0L) > 0) InfoLine("Opens", fmt(q.timeopen))
                     if ((q.timeclose ?: 0L) > 0) InfoLine("Closes", fmt(q.timeclose))
                     if ((q.timelimit ?: 0L) > 0) InfoLine("Time limit", "${(q.timelimit ?: 0L) / 60} min")
