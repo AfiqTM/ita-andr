@@ -6,6 +6,7 @@ import android.content.Intent
 import android.webkit.MimeTypeMap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,16 +34,16 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 
-enum class CourseTab(val label: String) { COURSE("Course"), PARTICIPANTS("Participants"), GRADES("Grades") }
+enum class CourseTab(val label: String) { COURSE("Course"), PARTICIPANTS("Participants"), GRADES("Grades"), TODO("To-Do") }
 
 @Composable
 fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go) {
     var tab by remember { mutableStateOf(CourseTab.COURSE) }
     DetailScaffold(title, onBack) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 for (t in CourseTab.values()) {
-                    T(t.label, if (tab == t) Theme.accent else Color(0xFFA8A8A8), 15,
+                    T(t.label, if (tab == t) Theme.accent else Theme.muted, 15,
                         if (tab == t) FontWeight.SemiBold else FontWeight.Normal,
                         Modifier.clickable { tab = t }.padding(vertical = 4.dp))
                 }
@@ -51,6 +52,7 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
                 CourseTab.COURSE -> CourseContent(courseId, go)
                 CourseTab.PARTICIPANTS -> Participants(courseId, go)
                 CourseTab.GRADES -> Grades(courseId)
+                CourseTab.TODO -> TodoList(courseId)
             }
         }
     }
@@ -310,6 +312,8 @@ private fun Grades(courseId: Int) {
             }
             if (loading) Spinner()
         }
+        Spacer(Modifier.height(16.dp))
+        CamsCalculatorCard(courseId)
     }
 }
 
