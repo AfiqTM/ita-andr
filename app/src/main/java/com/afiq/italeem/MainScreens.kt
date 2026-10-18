@@ -3,6 +3,16 @@
 package com.afiq.italeem
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -182,10 +192,9 @@ fun CoursesScreen(go: Go) {
             }
             item {
                 // search bar
-                AppField(
+                SearchField(
                     value = query, onChange = { query = it }, placeholder = "Search my courses",
                     modifier = Modifier.fillMaxWidth().onFocusChanged { searchFocused = it.isFocused },
-                    keyboard = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
                     keyboardActions = KeyboardActions(onSearch = { suggestions.firstOrNull()?.let { openFromSearch(it) } })
                 )
             }
@@ -278,11 +287,54 @@ fun CourseCard(course: Course) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             T(course.fullname, Theme.txt, 15, FontWeight.SemiBold)
             course.progress?.let { p ->
-                LinearProgressIndicator(progress = { (p / 100).toFloat().coerceIn(0f, 1f) }, color = Theme.accent,
-                    trackColor = Theme.line, modifier = Modifier.fillMaxWidth())
+                val frac = (p / 100).toFloat().coerceIn(0f, 1f)
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Theme.line)) {
+                    if (frac > 0f) Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(CircleShape).background(Theme.accent))
+                }
                 T("${p.toInt()}% complete", Theme.muted, 12)
             }
         }
+    }
+}
+
+/** Search box like the iOS one: magnifier, rounded outline, compact height. */
+@Composable
+fun SearchField(
+    value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
+    keyboardActions: KeyboardActions = KeyboardActions.Default
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier.height(46.dp).clip(shape).background(Theme.surface).border(1.dp, Theme.line, shape).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(Icons.Filled.Search, null, tint = Theme.muted, modifier = Modifier.size(20.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) T(placeholder, Theme.muted.copy(alpha = 0.8f), 16)
+            BasicTextField(
+                value = value, onValueChange = onChange, singleLine = true,
+                textStyle = LocalTextStyle.current.copy(color = Theme.txt, fontSize = 16.sp),
+                cursorBrush = SolidColor(Theme.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
+                keyboardActions = keyboardActions, modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (value.isNotEmpty()) Icon(
+            Icons.Filled.Cancel, "Clear", tint = Theme.muted,
+            modifier = Modifier.size(18.dp).clickable { onChange("") }
+        )
+    }
+}
+
+/** The large closed-book illustration on a course cover (solid, drawn in one colour). */
+@Composable
+fun BookGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(width = 47.dp, height = 56.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        val u = size.width / 47f
+        drawRoundRect(tint, Offset.Zero, Size(47f * u, 41f * u), CornerRadius(7f * u))                       // cover
+        drawRoundRect(tint, Offset(5f * u, 44.5f * u), Size(40f * u, 11.5f * u), CornerRadius(5.5f * u))     // pages
+        drawRoundRect(Color.Black, Offset(7f * u, 5f * u), Size(4f * u, 28f * u), CornerRadius(2f * u),      // spine slot
+            blendMode = BlendMode.Clear)
     }
 }
 
@@ -292,15 +344,15 @@ fun DefaultCover(course: Course) {
     val t = ThemeStore.theme
     val p = t.covers[Math.abs(course.id) % t.covers.size]
     val fg = if (t.light) Theme.txt else Color.White
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(
-        listOf(Color(0xFF000000L or p.first), Color(0xFF000000L or p.second))))) {
-        Box(Modifier.align(Alignment.TopEnd).offset(x = 30.dp, y = (-30).dp).size(120.dp)
-            .clip(CircleShape).background(fg.copy(alpha = 0.10f)))
-        Box(Modifier.align(Alignment.BottomEnd).offset(x = (-50).dp, y = 40.dp).size(90.dp)
-            .clip(CircleShape).background(fg.copy(alpha = 0.08f)))
-        Icon(Icons.Filled.Book, null, tint = fg.copy(alpha = 0.30f),
-            modifier = Modifier.align(Alignment.TopStart).padding(14.dp).size(34.dp))
-        T(course.shortname ?: course.fullname, fg, 20, FontWeight.Bold,
+    // Dark theme: dim the tonal gradient like the iOS app does (near-black on the left, soft tint on the right)
+    fun tone(v: Long): Color {
+        val k = if (t == AppTheme.DARK) 0.36f else 1f
+        val r = ((v shr 16) and 0xFF) * k; val g = ((v shr 8) and 0xFF) * k; val b = (v and 0xFF) * k
+        return Color(r.toInt(), g.toInt(), b.toInt())
+    }
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tone(p.first), tone(p.second))))) {
+        BookGlyph(fg.copy(alpha = 0.14f), Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 20.dp))
+        T(course.shortname ?: course.fullname, Theme.accent, 20, FontWeight.Bold,
             Modifier.align(Alignment.BottomStart).padding(14.dp), maxLines = 1)
     }
 }

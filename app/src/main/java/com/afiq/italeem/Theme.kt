@@ -126,7 +126,56 @@ object Tone {
 }
 
 val PixelFamily = FontFamily(Font(R.font.pixel_regular, FontWeight.Normal), Font(R.font.pixel_bold, FontWeight.Bold))
-val RocksFamily = FontFamily(Font(R.font.rocks_caps))
+// Chinese Rocks only ships one weight: map every weight to it so Compose never fakes a bold
+val RocksFamily = FontFamily(
+    Font(R.font.rocks_caps, FontWeight.Normal), Font(R.font.rocks_caps, FontWeight.Medium),
+    Font(R.font.rocks_caps, FontWeight.SemiBold), Font(R.font.rocks_caps, FontWeight.Bold)
+)
+// San Francisco (SF Pro): Text cut for body sizes, Display cut for big titles
+val SfTextFamily = FontFamily(
+    Font(R.font.sf_text_regular, FontWeight.Normal), Font(R.font.sf_text_medium, FontWeight.Medium),
+    Font(R.font.sf_text_semibold, FontWeight.SemiBold), Font(R.font.sf_text_bold, FontWeight.Bold),
+    Font(R.font.sf_text_italic, FontWeight.Normal, FontStyle.Italic)
+)
+val SfDisplayFamily = FontFamily(
+    Font(R.font.sf_display_regular, FontWeight.Normal), Font(R.font.sf_display_medium, FontWeight.Medium),
+    Font(R.font.sf_display_semibold, FontWeight.SemiBold), Font(R.font.sf_display_bold, FontWeight.Bold),
+    Font(R.font.sf_text_italic, FontWeight.Normal, FontStyle.Italic)
+)
+
+/** Font for body-sized text in the chosen theme (plain Text() and Material components use this). */
+internal fun bodyFamily(t: AppTheme): FontFamily = when (t) {
+    AppTheme.RETRO, AppTheme.TERMINAL -> FontFamily.Monospace
+    AppTheme.RED_DEAD -> RocksFamily
+    else -> SfTextFamily
+}
+
+/** Font for headings / titles in the chosen theme. */
+internal fun headingFamily(t: AppTheme): FontFamily = when (t) {
+    AppTheme.RETRO -> PixelFamily
+    AppTheme.TERMINAL -> FontFamily.Monospace
+    AppTheme.RED_DEAD -> RocksFamily
+    else -> SfDisplayFamily
+}
+
+/** Material typography with the theme's fonts, so every Text()/Button/TopAppBar follows the theme, not only T(). */
+private fun themedTypography(t: AppTheme): Typography {
+    val body = bodyFamily(t)
+    val head = headingFamily(t)
+    val d = Typography()
+    return Typography(
+        displayLarge = d.displayLarge.copy(fontFamily = head), displayMedium = d.displayMedium.copy(fontFamily = head),
+        displaySmall = d.displaySmall.copy(fontFamily = head),
+        headlineLarge = d.headlineLarge.copy(fontFamily = head), headlineMedium = d.headlineMedium.copy(fontFamily = head),
+        headlineSmall = d.headlineSmall.copy(fontFamily = head),
+        titleLarge = d.titleLarge.copy(fontFamily = head), titleMedium = d.titleMedium.copy(fontFamily = head),
+        titleSmall = d.titleSmall.copy(fontFamily = head),
+        bodyLarge = d.bodyLarge.copy(fontFamily = body), bodyMedium = d.bodyMedium.copy(fontFamily = body),
+        bodySmall = d.bodySmall.copy(fontFamily = body),
+        labelLarge = d.labelLarge.copy(fontFamily = body), labelMedium = d.labelMedium.copy(fontFamily = body),
+        labelSmall = d.labelSmall.copy(fontFamily = body)
+    )
+}
 val ZillaFamily = FontFamily(Font(R.font.zilla_medium, FontWeight.Normal), Font(R.font.zilla_bold, FontWeight.Bold))
 
 @Composable
@@ -151,7 +200,7 @@ fun ITaleemTheme(content: @Composable () -> Unit) {
         surfaceVariant = c(p.surface2), onSurfaceVariant = c(p.muted), outline = c(p.line),
         secondaryContainer = c(p.surface2), onSecondaryContainer = c(p.accent)
     )
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme, typography = themedTypography(t), content = content)
 }
 
 // MARK: - Text helpers
@@ -242,15 +291,14 @@ fun Modifier.topLine(color: Color = Theme.line): Modifier = drawBehind {
 
 // MARK: - Small building blocks
 
-private fun themedFont(size: Int, weight: FontWeight?, mono: Boolean): FontFamily? {
+private fun themedFont(size: Int, weight: FontWeight?, mono: Boolean): FontFamily {
     val t = ThemeStore.theme
     val heading = size >= 20 || (size >= 15 && (weight ?: FontWeight.Normal) >= FontWeight.SemiBold)
     return when {
+        t == AppTheme.RED_DEAD -> RocksFamily                       // stencil font everywhere, even for mono text
         mono -> FontFamily.Monospace
-        t == AppTheme.RETRO -> if (heading) PixelFamily else FontFamily.Monospace
-        t == AppTheme.TERMINAL -> FontFamily.Monospace
-        t == AppTheme.RED_DEAD -> if (heading) RocksFamily else ZillaFamily
-        else -> null
+        heading -> headingFamily(t)
+        else -> bodyFamily(t)
     }
 }
 

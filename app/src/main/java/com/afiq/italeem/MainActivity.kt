@@ -15,6 +15,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -110,12 +122,53 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String, val icon: ImageVector) {
-    COURSES("My courses", Icons.Filled.Book),
-    ASSIGNMENTS("Assignments", Icons.Filled.Checklist),
-    ALERTS("Alerts", Icons.Filled.Notifications),
-    WEBSITE("Website", Icons.Filled.Public),
-    OTHERS("Others", Icons.Filled.Pending)
+private enum class Tab(val label: String) {
+    COURSES("My courses"),
+    ASSIGNMENTS("Assignments"),
+    ALERTS("Alerts"),
+    WEBSITE("Website"),
+    OTHERS("Others")
+}
+
+/** Solid (filled) tab icons in the style of the iOS SF Symbols, drawn so they match the theme tint exactly. */
+@Composable
+private fun TabGlyph(tab: Tab, tint: Color, label: String) {
+    when (tab) {
+        Tab.ALERTS -> Icon(Icons.Filled.Notifications, label, tint = tint, modifier = Modifier.size(26.dp))
+        Tab.WEBSITE -> Icon(Icons.Filled.Public, label, tint = tint, modifier = Modifier.size(26.dp))
+        else -> Canvas(Modifier.size(26.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+            val u = size.width / 24f
+            when (tab) {
+                Tab.COURSES -> {
+                    // three solid books, the right one leaning
+                    val r = CornerRadius(1.2f * u)
+                    drawRoundRect(tint, Offset(3f * u, 4f * u), Size(4.4f * u, 16f * u), r)
+                    drawRoundRect(tint, Offset(8.6f * u, 4f * u), Size(4.4f * u, 16f * u), r)
+                    rotate(15f, pivot = Offset(14.4f * u, 20f * u)) {
+                        drawRoundRect(tint, Offset(14.4f * u, 4.4f * u), Size(4.4f * u, 15.6f * u), r)
+                    }
+                }
+                Tab.ASSIGNMENTS -> {
+                    // solid check circle + empty ring, with a line beside each
+                    drawCircle(tint, 4.2f * u, Offset(6f * u, 6.5f * u))
+                    val chk = Path().apply {
+                        moveTo(3.9f * u, 6.6f * u); lineTo(5.4f * u, 8.1f * u); lineTo(8.1f * u, 5f * u)
+                    }
+                    drawPath(chk, Color.Black, style = Stroke(1.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        blendMode = BlendMode.Clear)
+                    drawCircle(tint, 3.5f * u, Offset(6f * u, 17.5f * u), style = Stroke(1.8f * u))
+                    drawLine(tint, Offset(12.5f * u, 6.5f * u), Offset(21.5f * u, 6.5f * u), 2.2f * u, StrokeCap.Round)
+                    drawLine(tint, Offset(12.5f * u, 17.5f * u), Offset(21.5f * u, 17.5f * u), 2.2f * u, StrokeCap.Round)
+                }
+                else -> {
+                    // solid circle with three dots punched out
+                    drawCircle(tint, 10.5f * u, Offset(12f * u, 12f * u))
+                    for (dx in listOf(-4.6f, 0f, 4.6f))
+                        drawCircle(Color.Black, 1.45f * u, Offset((12f + dx) * u, 12f * u), blendMode = BlendMode.Clear)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -261,8 +314,10 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
         val inner = maxWidth - 12.dp                       // minus the bar's own padding
-        val itemW = maxOf(76.dp, inner / tabs.size)        // all five fit on wide screens, otherwise it scrolls
+        val itemW = maxOf(84.dp, inner / tabs.size)        // all five fit on wide screens, otherwise it scrolls
         val shape = RoundedCornerShape(34.dp)
+        val barBg = lerp(Theme.surface, Theme.line, 0.8f)
+        val pill = lerp(barBg, Theme.accent, if (ThemeStore.theme.light) 0.18f else 0.24f)   // selected tab: bar colour tinted with the theme accent
 
         LaunchedEffect(selected, itemW, inner) {
             val item = with(density) { itemW.toPx() }
@@ -274,7 +329,7 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
             Modifier.fillMaxWidth()
                 .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
-                .background(lerp(Theme.surface, Theme.line, 0.8f))
+                .background(barBg)
                 .border(1.dp, Theme.line, shape)
                 .horizontalScroll(scroll)
                 .padding(6.dp)
@@ -285,15 +340,16 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
                 val tint = if (on) Theme.accent else Theme.txt
                 Column(
                     Modifier.width(itemW).clip(RoundedCornerShape(28.dp))
-                        .background(if (on) Theme.bg else Color.Transparent)
+                        .background(if (on) pill else Color.Transparent)
+                        .then(if (on) Modifier.border(1.dp, Theme.accent.copy(alpha = 0.35f), RoundedCornerShape(28.dp)) else Modifier)
                         .clickable { onSelect(t) }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 8.dp, horizontal = 2.dp),
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     BadgedBox(badge = {
                         if (n > 0) Badge(containerColor = Theme.accent, contentColor = Theme.onAccent) { Text(n.toString()) }
-                    }) { Icon(t.icon, t.label, tint = tint, modifier = Modifier.size(26.dp)) }
+                    }) { TabGlyph(t, tint, t.label) }
                     T(t.label, tint, 11, if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
                 }
             }

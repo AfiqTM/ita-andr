@@ -205,7 +205,7 @@ private fun ThemeCard(t: AppTheme, selected: Boolean, onPick: () -> Unit) {
                     else -> "My courses"
                 }, color = hex(p.txt), fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp),
                     fontWeight = FontWeight.SemiBold,
-                    fontFamily = if (t.mono) androidx.compose.ui.text.font.FontFamily.Monospace else null)
+                    fontFamily = headingFamily(t))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(width = 46.dp, height = 12.dp).clip(CircleShape).background(hex(p.accent)))
                     Box(Modifier.size(width = 30.dp, height = 12.dp).clip(CircleShape).background(hex(p.muted)))
