@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -132,40 +134,53 @@ private fun GreetingBarFor(theme: AppTheme, hello: String, name: String, trailin
         }
     }
 
-    // start once the text has been measured
-    LaunchedEffect(playing, textSize.width > 0) {
-        if (!playing || started || textSize.width == 0) return@LaunchedEffect
-        started = true
-        GreetingPlayed.themes.add(theme.key)
-        delay(300)
-        when (theme) {
-            AppTheme.RED_DEAD -> {
-                // shot: flash and a little recoil, then the bullet crosses the row and leaves the screen
-                coroutineScope {
-                    launch {
+    // The name comes from the site info, which loads after the first frame, so read it fresh inside the effect
+    val nameNow by rememberUpdatedState(name)
+
+    // Start once the text has been measured (and, briefly, once the name has arrived).
+    // Keyed on `playing` only: the old key also flipped with the text width, and a restart after `started` was set
+    // left the intro stuck on its first frame forever. `finally` always ends the intro, and the timeout is a safety
+    // net (it runs on delay(), not on the frame clock) so a stalled animation can never freeze the greeting.
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        try {
+            withTimeoutOrNull(1500) { snapshotFlow { textSize.width }.first { it > 0 } }
+            if (textSize.width == 0) return@LaunchedEffect          // never measured: skip the intro
+            if (nameNow.isEmpty()) withTimeoutOrNull(1500) { snapshotFlow { nameNow }.first { it.isNotEmpty() } }
+            val count = hello.length + nameNow.length
+            started = true
+            GreetingPlayed.themes.add(theme.key)
+            delay(300)
+            withTimeoutOrNull(8000) {
+                when (theme) {
+                    AppTheme.RED_DEAD -> {
+                        // shot: flash and a little recoil, then the bullet crosses the row and leaves the screen
                         coroutineScope {
-                            launch { flash.animateTo(1f, tween(80, easing = LinearOutSlowInEasing)) }
-                            launch { shake.animateTo(-4f, tween(80, easing = LinearOutSlowInEasing)) }
+                            launch {
+                                coroutineScope {
+                                    launch { flash.animateTo(1f, tween(80, easing = LinearOutSlowInEasing)) }
+                                    launch { shake.animateTo(-4f, tween(80, easing = LinearOutSlowInEasing)) }
+                                }
+                                launch { shake.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 630f)) }
+                                flash.animateTo(0f, tween(350, easing = FastOutLinearInEasing))
+                            }
+                            launch { progress.animateTo(1f, tween(1700, easing = CubicBezierEasing(0.25f, 0.1f, 0.35f, 1f))) }
+                            launch { delay(1700); fade.animateTo(1f, tween(600, easing = LinearOutSlowInEasing)) }
+                            delay(2400)
                         }
-                        launch { shake.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 630f)) }
-                        flash.animateTo(0f, tween(350, easing = FastOutLinearInEasing))
                     }
-                    launch { progress.animateTo(1f, tween(1700, easing = CubicBezierEasing(0.25f, 0.1f, 0.35f, 1f))) }
-                    launch { delay(1700); fade.animateTo(1f, tween(600, easing = LinearOutSlowInEasing)) }
-                    delay(2400)
+                    AppTheme.RETRO -> {
+                        progress.animateTo(1f, tween(2600, easing = LinearEasing))
+                        delay(200)
+                    }
+                    else -> {
+                        termRunning = true
+                        delay(((Scramble.lockTime(count - 1) + 1.4) * 1000).toLong())
+                    }
                 }
-                playing = false
             }
-            AppTheme.RETRO -> {
-                progress.animateTo(1f, tween(2600, easing = LinearEasing))
-                delay(200)
-                playing = false
-            }
-            else -> {
-                termRunning = true
-                delay(((Scramble.lockTime(letters - 1) + 1.4) * 1000).toLong())
-                playing = false
-            }
+        } finally {
+            playing = false
         }
     }
 
