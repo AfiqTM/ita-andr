@@ -241,7 +241,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
 
     NavHost(nav, startDestination = MainRoute) {
         composable<MainRoute> { MainTabs(go) }
-        composable<CourseRoute> { e -> val r = e.toRoute<CourseRoute>(); CourseDetailScreen(r.id, r.title, back, go) }
+        composable<CourseRoute> { e -> val r = e.toRoute<CourseRoute>(); RdrFontScope(RdrFont.BODY) { CourseDetailScreen(r.id, r.title, back, go) } }
         composable<WebRoute> { e -> val r = e.toRoute<WebRoute>(); WebActivityScreen(r.url, r.title, back) }
         composable<FileRoute> { e -> val r = e.toRoute<FileRoute>(); FileOpenScreen(r.url, r.title, back) }
         composable<FolderRoute> { e -> val r = e.toRoute<FolderRoute>(); FolderScreen(r.courseId, r.cmid, r.title, back, go) }
@@ -254,7 +254,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         }
         composable<UserProfileRoute> { e -> val r = e.toRoute<UserProfileRoute>(); UserProfileScreen(r.userid, r.courseId, r.name, r.imageUrl, back, go) }
         composable<PhotoRoute> { e -> val r = e.toRoute<PhotoRoute>(); PhotoViewerScreen(r.name, r.url1, r.url2, back) }
-        composable<ChatsRoute> { ChatListScreen(back, go) }
+        composable<ChatsRoute> { RdrFontScope(RdrFont.ROCKS) { ChatListScreen(back, go) } }
         composable<ChatThreadRoute> { e -> val r = e.toRoute<ChatThreadRoute>(); ChatThreadScreen(r.convId, null, r.title, r.type, back) }
         composable<TodoRoute> { TodoScreen(back) }
         composable<CalcRoute> { CalcScreen(back) }
@@ -277,22 +277,24 @@ private fun MainTabs(go: Go) {
     Scaffold(
         containerColor = Theme.bg,
         bottomBar = {
-            FloatingTabBar(
-                selected = tab,
-                badge = { t ->
-                    when (t) {
-                        Tab.ASSIGNMENTS -> app.assignments.badgeCount
-                        Tab.ALERTS -> app.notifs.count
-                        else -> 0
-                    }
-                },
-                onSelect = { tab = it }
-            )
+            RdrFontScope(RdrFont.ROCKS) {
+                FloatingTabBar(
+                    selected = tab,
+                    badge = { t ->
+                        when (t) {
+                            Tab.ASSIGNMENTS -> app.assignments.badgeCount
+                            Tab.ALERTS -> app.notifs.count
+                            else -> 0
+                        }
+                    },
+                    onSelect = { tab = it }
+                )
+            }
         }
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
-                Tab.COURSES -> CoursesScreen(go)
+                Tab.COURSES -> RdrFontScope(RdrFont.ROCKS) { CoursesScreen(go) }
                 Tab.ASSIGNMENTS -> AssignmentsTabScreen(go)
                 Tab.ALERTS -> AlertsScreen(go)
                 Tab.WEBSITE -> SiteBrowserScreen(app.browser)
@@ -310,20 +312,11 @@ private fun MainTabs(go: Go) {
 @Composable
 private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -> Unit) {
     val tabs = Tab.values()
-    val scroll = rememberScrollState()
-    val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        val inner = maxWidth - 12.dp                       // minus the bar's own padding
-        val itemW = maxOf(84.dp, inner / tabs.size)        // all five fit on wide screens, otherwise it scrolls
+    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        val labelSize = if (maxWidth < 390.dp) 10 else 11      // smaller phones: slightly smaller labels so nothing is cut off
         val shape = RoundedCornerShape(34.dp)
         val barBg = lerp(Theme.surface, Theme.line, 0.8f)
         val pill = lerp(barBg, Theme.accent, if (ThemeStore.theme.light) 0.18f else 0.24f)   // selected tab: bar colour tinted with the theme accent
-
-        LaunchedEffect(selected, itemW, inner) {
-            val item = with(density) { itemW.toPx() }
-            val view = with(density) { inner.toPx() }
-            scroll.animateScrollTo((item * (selected.ordinal + 0.5f) - view / 2f).toInt().coerceAtLeast(0))
-        }
 
         Row(
             Modifier.fillMaxWidth()
@@ -331,26 +324,25 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
                 .clip(shape)
                 .background(barBg)
                 .border(1.dp, Theme.line, shape)
-                .horizontalScroll(scroll)
-                .padding(6.dp)
+                .padding(5.dp)
         ) {
             for (t in tabs) {
                 val on = t == selected
                 val n = badge(t)
                 val tint = if (on) Theme.accent else Theme.txt
                 Column(
-                    Modifier.width(itemW).clip(RoundedCornerShape(28.dp))
+                    Modifier.weight(1f).clip(RoundedCornerShape(28.dp))
                         .background(if (on) pill else Color.Transparent)
                         .then(if (on) Modifier.border(1.dp, Theme.accent.copy(alpha = 0.35f), RoundedCornerShape(28.dp)) else Modifier)
                         .clickable { onSelect(t) }
-                        .padding(vertical = 8.dp, horizontal = 2.dp),
+                        .padding(vertical = 8.dp),
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     BadgedBox(badge = {
                         if (n > 0) Badge(containerColor = Theme.accent, contentColor = Theme.onAccent) { Text(n.toString()) }
                     }) { TabGlyph(t, tint, t.label) }
-                    T(t.label, tint, 11, if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                    T(t.label, tint, labelSize, if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, clip = true)
                 }
             }
         }

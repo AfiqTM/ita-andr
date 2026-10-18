@@ -146,7 +146,7 @@ val SfDisplayFamily = FontFamily(
 /** Font for body-sized text in the chosen theme (plain Text() and Material components use this). */
 internal fun bodyFamily(t: AppTheme): FontFamily = when (t) {
     AppTheme.RETRO, AppTheme.TERMINAL -> FontFamily.Monospace
-    AppTheme.RED_DEAD -> RocksFamily
+    AppTheme.RED_DEAD -> ZillaFamily
     else -> SfTextFamily
 }
 
@@ -291,11 +291,37 @@ fun Modifier.topLine(color: Color = Theme.line): Modifier = drawBehind {
 
 // MARK: - Small building blocks
 
-private fun themedFont(size: Int, weight: FontWeight?, mono: Boolean): FontFamily {
+/**
+ * Red Dead Redemption 2 font rules. Chinese Rocks is all caps, so it is only used for titles / sub-titles;
+ * body text uses Zilla Slab (which has lowercase). A screen can override that:
+ *  AUTO  - titles and sub-titles in Rocks, the rest in Zilla (default)
+ *  ROCKS - everything in Rocks (My courses page, nav bar, messages list)
+ *  BODY  - everything in Zilla except big titles (inside a course)
+ */
+enum class RdrFont { AUTO, ROCKS, BODY }
+val LocalRdrFont = compositionLocalOf { RdrFont.AUTO }
+
+@Composable
+fun RdrFontScope(mode: RdrFont, content: @Composable () -> Unit) {
+    val rdr = ThemeStore.theme == AppTheme.RED_DEAD
+    CompositionLocalProvider(LocalRdrFont provides mode) {
+        when {
+            rdr && mode == RdrFont.ROCKS -> ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = RocksFamily), content)
+            rdr && mode == RdrFont.BODY -> ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = ZillaFamily), content)
+            else -> content()
+        }
+    }
+}
+
+private fun themedFont(size: Int, weight: FontWeight?, mono: Boolean, mode: RdrFont, headingOverride: Boolean?): FontFamily {
     val t = ThemeStore.theme
     val heading = size >= 20 || (size >= 15 && (weight ?: FontWeight.Normal) >= FontWeight.SemiBold)
     return when {
-        t == AppTheme.RED_DEAD -> RocksFamily                       // stencil font everywhere, even for mono text
+        t == AppTheme.RED_DEAD -> when (mode) {
+            RdrFont.ROCKS -> RocksFamily
+            RdrFont.BODY -> if (size >= 20) RocksFamily else ZillaFamily
+            RdrFont.AUTO -> if (headingOverride ?: heading) RocksFamily else ZillaFamily
+        }
         mono -> FontFamily.Monospace
         heading -> headingFamily(t)
         else -> bodyFamily(t)
@@ -313,15 +339,19 @@ fun T(
     italic: Boolean = false,
     strike: Boolean = false,
     align: TextAlign? = null,
-    mono: Boolean = false
+    mono: Boolean = false,
+    heading: Boolean? = null,     // Red Dead only: force title (true) / body (false) font instead of guessing from size
+    clip: Boolean = false         // never wrap or add "...", just cut (nav bar labels)
 ) {
+    val rdrMode = LocalRdrFont.current
     Text(
         text = text.decodedEntities, color = color, fontSize = size.sp, fontWeight = weight, modifier = modifier,
-        maxLines = maxLines, overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
+        maxLines = maxLines, softWrap = !clip,
+        overflow = if (clip || maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
         fontStyle = if (italic) FontStyle.Italic else null,
         textDecoration = if (strike) TextDecoration.LineThrough else null,
         textAlign = align,
-        fontFamily = themedFont(size, weight, mono)
+        fontFamily = themedFont(size, weight, mono, rdrMode, heading)
     )
 }
 
@@ -390,7 +420,7 @@ fun <A> TextTabs(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                T(label(i), if (on) Theme.accent else Theme.txt, 15, if (on) FontWeight.SemiBold else FontWeight.Normal)
+                T(label(i), if (on) Theme.accent else Theme.txt, 15, if (on) FontWeight.SemiBold else FontWeight.Normal, heading = true)
                 trailing?.invoke(i)
             }
         }
