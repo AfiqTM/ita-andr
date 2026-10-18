@@ -71,6 +71,13 @@ object LinkRouter {
  */
 object AlertRouter {
     private val discussionParam = Regex("""[?&]d=(\d+)""")
+    // a discussion link anywhere in the alert's text (plain or HTML-escaped as &amp;d=...)
+    private val discussionInText = Regex("""discuss\.php\?[^\s"'<>]*?\bd=(\d+)""")
+    // a single post: #p123, ?p=123 or &parent=123
+    private val postRef = Regex("""(?:[?&;]p|[?&;]parent)=(\d+)|#p(\d+)""")
+    private val onlyLinks = Regex("""^(?:(?:https?://|www\.)\S+\s*)+$""", RegexOption.IGNORE_CASE)
+
+    private fun texts(n: Notif) = listOfNotNull(n.contexturl, n.fullmessagehtml, n.fullmessage, n.smallmessage, n.text)
 
     private fun discussionId(n: Notif): Int? {
         val url = n.contexturl.orEmpty()
@@ -84,7 +91,23 @@ object AlertRouter {
         if (obj != null) for (k in listOf("discussionid", "discussion", "discussion_id", "d")) {
             (obj[k] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
         }
+        // the link may only be inside the message text
+        for (t in texts(n)) discussionInText.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
         return null
+    }
+
+    /** The post an alert points at, when the alert only names a post and not its discussion. */
+    private suspend fun discussionOfPost(n: Notif): Int? {
+        var pid: Int? = null
+        for (t in texts(n)) {
+            val m = postRef.find(t) ?: continue
+            pid = (m.groupValues[1].ifEmpty { m.groupValues[2] }).toIntOrNull()
+            if (pid != null) break
+        }
+        val id = pid ?: return null
+        val raw = tryOrNull { MoodleAPI.raw("mod_forum_get_discussion_post", mapOf("postid" to id)) } ?: return null
+        val post = (tryOrNull { AppJson.parseToJsonElement(raw) as? JsonObject })?.get("post") as? JsonObject ?: return null
+        return (post["discussionid"] as? JsonPrimitive)?.content?.toIntOrNull()
     }
 
     private fun looksLikeAnnouncement(n: Notif): Boolean {
@@ -93,18 +116,23 @@ object AlertRouter {
             t.contains("announcement") || t.contains("new post in forum")
     }
 
+    /** The text of an alert that is real wording, not just a web address (Moodle often sends only "go to <link>"). */
+    fun readableText(vararg candidates: String?): String =
+        candidates.firstOrNull { c -> val p = c?.plainText.orEmpty(); p.isNotEmpty() && !onlyLinks.matches(p.trim()) }.orEmpty()
+
     /** null = nothing to open (no link and no text) */
     suspend fun route(n: Notif): Any? {
         val title = (n.subject ?: "Notification").plainText.ifEmpty { "Notification" }
         val url = n.contexturl.orEmpty().trim()
+        // the real announcement: its discussion, read through the API and shown natively
         discussionId(n)?.let { return PostsRoute(it, title) }
+        if (looksLikeAnnouncement(n)) discussionOfPost(n)?.let { return PostsRoute(it, title) }
 
         val routed: Any? = if (url.isNotEmpty()) LinkRouter.route(url, title) else null
         val announcement = looksLikeAnnouncement(n)
         if (routed != null && !(routed is WebRoute && announcement)) return routed
 
-        val body = listOf(n.fullmessagehtml, n.fullmessage, n.text, n.smallmessage)
-            .firstOrNull { !it.isNullOrBlank() && it.plainText.isNotEmpty() }.orEmpty().take(8000)
+        val body = readableText(n.fullmessagehtml, n.fullmessage, n.text, n.smallmessage).take(8000)
         if (announcement && (body.isNotEmpty() || url.isNotEmpty())) return AlertRoute(title, body, n.timecreated ?: 0L, url)
         return routed ?: if (url.isNotEmpty()) WebRoute(url, title) else null
     }
