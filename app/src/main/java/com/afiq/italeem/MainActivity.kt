@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -90,7 +91,7 @@ class MainActivity : ComponentActivity() {
         DriveAuth.launchConsent = { pi -> driveConsent.launch(launchConsentRequest(pi)) }
         handleIntent(intent)
         setContent {
-            ITaleemTheme {
+            NormalizedDensity { ITaleemTheme {
                 CompositionLocalProvider(LocalApp provides app) {
                     Box(Modifier.fillMaxSize()) {
                         if (app.loggedIn) {
@@ -106,7 +107,7 @@ class MainActivity : ComponentActivity() {
                         ThemeOverlay()   // CRT scanlines (Terminal) / aged grain (Red Dead), touches pass through
                     }
                 }
-            }
+            } }
         }
     }
 
@@ -368,10 +369,30 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
     }
 }
 
-/** One-line tab label that steps down a sp at a time until it fits its slot (never wraps, never gets cut). */
+/** One-line tab label that is scaled down (never wrapped, never cut) when its text is wider than its slot. */
 @Composable
-private fun TabLabel(text: String, color: Color, weight: FontWeight, base: Int) {
-    var size by remember(text, base) { mutableIntStateOf(base) }
+private fun TabLabel(text: String, color: Color, weight: FontWeight, size: Int) {
     T(text, color, size, weight, maxLines = 1, clip = true,
-        onLayout = { if (it.didOverflowWidth && size > 7) size -= 1 })
+        modifier = Modifier.padding(horizontal = 2.dp).layout { m, c ->
+            val p = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+            val k = if (p.width > c.maxWidth && p.width > 0) c.maxWidth.toFloat() / p.width else 1f
+            layout(Math.round(p.width * k), Math.round(p.height * k)) {
+                p.placeWithLayer(0, 0) { scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
+            }
+        })
+}
+
+/**
+ * Lays the whole app out as if the screen were 440dp wide (an iPhone 16 Pro Max, which is what the reference photos come
+ * from), whatever the phone's "Display size" / "Font size" settings or the window size say. The app's sizes are tuned to the
+ * iOS proportions; on a smaller screen or window (e.g. 330dp) everything simply scales down in step, so a screen looks the
+ * same as on the iPhone and the tab bar always fits. Text no longer follows the system font size. Wide windows
+ * (tablets, landscape) only get the font-size part.
+ */
+@Composable
+private fun NormalizedDensity(content: @Composable () -> Unit) {
+    val d = LocalDensity.current
+    val wDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val k = if (wDp in 240..600) (wDp / 440f).coerceIn(0.6f, 1.3f) else 1f
+    CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f)) { content() }
 }
