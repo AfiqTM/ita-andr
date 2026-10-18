@@ -448,7 +448,10 @@ fun AlertsScreen(go: Go) {
                         Modifier.fillMaxWidth().glowCard().background(if (r) Theme.bg else Theme.surface2)
                             .clickable {
                                 scope.launch { markRead(n) }
-                                n.contexturl?.takeIf { it.isNotEmpty() }?.let { go(WebRoute(it, n.subject ?: "Notification")) }
+                                n.contexturl?.takeIf { it.isNotEmpty() }?.let { u ->
+                                    val t = (n.subject ?: "Notification").plainText
+                                    scope.launch { go(LinkRouter.route(u, t) ?: WebRoute(u, t)) }
+                                }
                             }.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {

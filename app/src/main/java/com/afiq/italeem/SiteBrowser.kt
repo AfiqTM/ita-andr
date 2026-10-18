@@ -385,7 +385,10 @@ fun WebPage(url: String, theme: Boolean = true, modifier: Modifier = Modifier) {
 fun WebActivityScreen(url: String, title: String, onBack: () -> Unit) {
     val app = LocalApp.current
     var resolved by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(url) { resolved = MoodleAPI.autologin(url, app.site?.userid ?: 0) }
+    LaunchedEffect(url) {
+        val ownSite = android.net.Uri.parse(url).host.equals(Site.HOST, ignoreCase = true)
+        resolved = if (ownSite) MoodleAPI.autologin(url, app.site?.userid ?: 0) else url
+    }
     DetailScaffold(title, onBack) { pad ->
         Box(Modifier.padding(pad).fillMaxSize().background(Theme.bg)) {
             val r = resolved

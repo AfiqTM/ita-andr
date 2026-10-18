@@ -242,6 +242,17 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         }
     }
 
+    // Links in text (LinkAnnotation.Url) go through here: they open inside the app instead of the browser
+    val systemUri = androidx.compose.ui.platform.LocalUriHandler.current
+    val linkHandler = object : androidx.compose.ui.platform.UriHandler {
+        override fun openUri(uri: String) {
+            scope.launch {
+                val r = LinkRouter.route(uri, "")
+                if (r == null) { try { systemUri.openUri(uri) } catch (e: Exception) { } } else go(r)
+            }
+        }
+    }
+    CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides linkHandler) {
     NavHost(nav, startDestination = MainRoute) {
         composable<MainRoute> { MainTabs(go) }
         composable<CourseRoute> { e -> val r = e.toRoute<CourseRoute>(); RdrFontScope(RdrFont.BODY) { CourseDetailScreen(r.id, r.title, back, go) } }
@@ -271,6 +282,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         composable<OfflineRoute> { OfflineSupportScreen(back) }
         composable<QuizRoute> { e -> val r = e.toRoute<QuizRoute>(); QuizScreen(r.courseId, r.cmid, r.name, r.url, back, go) }
         composable<ChatOpenRoute> { e -> val r = e.toRoute<ChatOpenRoute>(); ChatOpenScreen(r.userid, r.name, r.imageUrl, back) }
+    }
     }
 }
 
