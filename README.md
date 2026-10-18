@@ -18,7 +18,8 @@ Kotlin / Jetpack Compose port of the iOS app (`project-ita-main`). Same features
 | `ASWebAuthenticationSession` (moodlemobile://) | Chrome Custom Tab + `moodlemobile://` intent filter, handled in `MainActivity` |
 | WKWebView + cookie sync | `WebView`; OkHttp shares the WebView `CookieManager` (`WebCookieJar`), so no manual sync |
 | WidgetKit widget + app group | Glance widget (`widget/AttendanceWidget.kt`) + file in app storage, refreshed by `AttendanceSync` and an hourly WorkManager job |
-| Tab bar / NavigationStack | `NavigationBar` + type-safe Navigation Compose (`Routes.kt`) |
+| Tab bar / NavigationStack | floating scrollable tab bar (`MainActivity.kt`) + type-safe Navigation Compose (`Routes.kt`) |
+| Google login (OAuth + PKCE) | Google Authorization API (`DriveAuth` in `Drive.kt`) |
 
 ## Added in the second round (iOS updates ported)
 
@@ -35,10 +36,24 @@ Kotlin / Jetpack Compose port of the iOS app (`project-ita-main`). Same features
 * **Submission sharing** (`Sharing.kt`): lecturer attachments card with a share button, and a share button on every submitted file, both using the picker sheet.
 * **Theme polish** (`ThemeEffects.kt`): CRT scanlines + vignette (Terminal), aged stars / grain / vignette (Red Dead), and the home-screen icon follows the theme (activity aliases, switch at the top of Themes).
 
+## Added in the fourth round
+
+* **Google Drive** (`Drive.kt`): Others > My Drive browses My Drive / Shared with me with search, pins, \"Save to subject\" and a My Drive tab on each course (shown when something is saved). Files download and open in a viewer app (Google Docs / Sheets / Slides are exported as PDF).
+* **Sync with website** (`DriveSync.kt`): to-dos, CAMS marks, pins and saved subject files merge through `iTaleem-sync.json` in the root of your Drive, the same file and format the iOS app and the userscript use (newest change per item wins, deleted to-dos stay as tombstones). Runs on sign-in, after every change (2.5 s debounce), when the connection returns and from the Sync now button.
+* **Others tab** now matches iOS: My Profile, To-Do List (with count), Final Exam Calculator, My Drive, Themes, Offline support (switch + size, tap for the options page), Sync with website. Sign out sits below the list.
+* **Bottom bar**: floating rounded bar like iOS; it scrolls sideways when the tabs don't fit and slides the selected tab into view.
+
+### Google sign-in setup
+
+Sign-in uses Google's Authorization API (`play-services-auth`), not a hand-made OAuth flow, so there is **no client ID to paste**: Google finds your Android OAuth client from the app's package name (`com.afiq.italeem`) and signing-key SHA-1. Checklist:
+
+1. Cloud Console > Credentials > OAuth client ID > **Android**, package `com.afiq.italeem`, the SHA-1 of the key that signs the APK.
+2. Enable the **Google Drive API**; add the `.../auth/drive` scope on the consent screen; while the app is in *Testing*, add your Google account as a **test user**.
+3. The key must stay the same between builds. GitHub Actions makes a new debug key on every run, so copy your own `debug.keystore` into the repo root as `italeem.keystore` (alias `androiddebugkey`, password `android`); `app/build.gradle.kts` uses it automatically when present.
+
 Not ported yet:
 
-* **Google Drive** (My Drive and the sync with the userscript). It needs a Google OAuth client set up first (Google Cloud project, Android client ID with the app's SHA-1, Drive scope).
-* **Animated theme effects**: the gunshot greeting, glitch and the Terminal text glow (the static overlays above are done).
+* **Animated theme effects**: the gunshot greeting, glitch and the Terminal text glow (the static overlays are done).
 * **Offline form for never-opened assignments**: with no saved copy of an assignment, the iOS app shows a basic text + files form; Android needs the assignment to have been opened online once.
 
 ## Differences to know about

@@ -35,23 +35,28 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 
-enum class CourseTab(val label: String) { COURSE("Course"), PARTICIPANTS("Participants"), GRADES("Grades"), TODO("To-Do") }
+enum class CourseTab(val label: String) { COURSE("Course"), PARTICIPANTS("Participants"), DRIVE("My Drive"), GRADES("Grades"), TODO("To-Do") }
 
 @Composable
 fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go) {
-    var tab by remember { mutableStateOf(CourseTab.COURSE) }
+    var picked by remember { mutableStateOf(CourseTab.COURSE) }
+    // My Drive only appears when something is saved for this subject
+    val driveCount = DriveLibrary.files(courseId).size
+    val tabs = CourseTab.values().filter { it != CourseTab.DRIVE || driveCount > 0 }
+    val tab = if (picked in tabs) picked else CourseTab.COURSE
     DetailScaffold(title, onBack) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                for (t in CourseTab.values()) {
+                for (t in tabs) {
                     T(t.label, if (tab == t) Theme.accent else Theme.muted, 15,
                         if (tab == t) FontWeight.SemiBold else FontWeight.Normal,
-                        Modifier.clickable { tab = t }.padding(vertical = 4.dp))
+                        Modifier.clickable { picked = t }.padding(vertical = 4.dp))
                 }
             }
             when (tab) {
                 CourseTab.COURSE -> CourseContent(courseId, go)
                 CourseTab.PARTICIPANTS -> Participants(courseId, go)
+                CourseTab.DRIVE -> CourseDriveTab(courseId, go)
                 CourseTab.GRADES -> Grades(courseId)
                 CourseTab.TODO -> TodoList(courseId)
             }

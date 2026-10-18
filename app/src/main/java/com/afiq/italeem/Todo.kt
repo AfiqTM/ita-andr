@@ -94,6 +94,7 @@ data class TodoItem(
     val created: Long = System.currentTimeMillis() / 1000,
     val completedAt: Long? = null,
     val updated: Long? = null,
+    val syncMs: Long? = null,         // exact change time in ms, so merging with Drive / the website is precise
     val deleted: Boolean? = null
 )
 
@@ -118,13 +119,22 @@ object TodoStore {
         Notifier.scheduleTodos(items)   // reminders follow every change (new, edited, done, deleted)
     }
 
-    private fun now() = System.currentTimeMillis() / 1000
-
     fun visible(): List<TodoItem> { ensure(); return items.filter { it.deleted != true } }
 
-    fun add(i: TodoItem) { ensure(); items = items + i.copy(updated = now()); persist() }
-    fun update(i: TodoItem) { ensure(); items = items.map { if (it.id == i.id) i.copy(updated = now()) else it }; persist() }
-    fun toggle(i: TodoItem) = update(i.copy(completedAt = if (i.completedAt == null) now() else null))
+    /** Every item including deleted ones (kept as hidden tombstones so a deletion reaches Drive and the website) */
+    fun allItems(): List<TodoItem> { ensure(); return items }
+
+    /** Newer data from Drive (does not trigger another upload) */
+    fun applySync(list: List<TodoItem>) { ensure(); items = list; persist() }
+
+    private fun stamp(i: TodoItem): TodoItem {
+        val t = System.currentTimeMillis()
+        return i.copy(updated = t / 1000, syncMs = t)
+    }
+
+    fun add(i: TodoItem) { ensure(); items = items + stamp(i); persist(); DriveSync.localChanged() }
+    fun update(i: TodoItem) { ensure(); items = items.map { if (it.id == i.id) stamp(i) else it }; persist(); DriveSync.localChanged() }
+    fun toggle(i: TodoItem) = update(i.copy(completedAt = if (i.completedAt == null) System.currentTimeMillis() / 1000 else null))
     fun delete(i: TodoItem) = update(i.copy(deleted = true))
 }
 

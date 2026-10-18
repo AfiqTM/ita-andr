@@ -22,3 +22,7 @@ typealias Go = (Any) -> Unit
 @Serializable object TodoRoute
 @Serializable object CalcRoute
 @Serializable object ThemesRoute
+@Serializable object DriveRoute
+@Serializable data class DriveFolderRoute(val id: String, val name: String)
+@Serializable data class DriveFileRoute(val id: String, val name: String, val mimeType: String)
+@Serializable object OfflineRoute

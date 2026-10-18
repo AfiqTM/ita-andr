@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.text.format.Formatter
 import java.io.File
 import java.security.MessageDigest
 
@@ -51,6 +52,14 @@ object OfflineCache {
     fun fallback(fn: String, params: Map<String, Any?>): String? {
         if (!cacheable(fn)) return null
         return tryOrNull { file(fn, params).takeIf { it.exists() }?.readText() }
+    }
+
+    /** Space used by the saved data ("944 KB"), empty when nothing is saved */
+    fun sizeText(): String {
+        val b = tryOrNull {
+            File(Prefs.appContext.filesDir, "offline").walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        } ?: 0L
+        return if (b <= 0) "" else Formatter.formatShortFileSize(Prefs.appContext, b)
     }
 
     fun clear() {

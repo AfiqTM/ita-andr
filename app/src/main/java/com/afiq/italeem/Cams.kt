@@ -80,19 +80,42 @@ fun camsFormat(d: Double): String {
 
 object CamsStore {
     private fun key(id: Int) = "cams.course.$id"
+    private fun stampKey(id: Int) = "cams.upd.$id"
+    private const val PREFIX = "cams.course."
+    private val ser = ListSerializer(CamsGroup.serializer())
+
     fun load(id: Int): List<CamsGroup> = tryOrNull {
-        Prefs.plain.getString(key(id), null)?.let { AppJson.decodeFromString(ListSerializer(CamsGroup.serializer()), it) }
+        Prefs.plain.getString(key(id), null)?.let { AppJson.decodeFromString(ser, it) }
     } ?: emptyList()
 
+    /** Saves a change made on this device (stamps it so it syncs). Does nothing when nothing changed. */
     fun save(groups: List<CamsGroup>, id: Int) {
-        Prefs.plain.edit().putString(key(id), AppJson.encodeToString(ListSerializer(CamsGroup.serializer()), groups)).apply()
+        if (groups == load(id)) return
+        write(groups, id, System.currentTimeMillis())
+        DriveSync.localChanged()
     }
+
+    /** Newer data from Drive (does not trigger another upload) */
+    fun applySync(id: Int, groups: List<CamsGroup>, at: Long) = write(groups, id, at)
+
+    private fun write(groups: List<CamsGroup>, id: Int, at: Long) {
+        Prefs.plain.edit().putString(key(id), AppJson.encodeToString(ser, groups)).putLong(stampKey(id), at).apply()
+    }
+
+    /** Every subject that has marks saved: (course id, groups, last change in ms) */
+    fun all(): List<Triple<Int, List<CamsGroup>, Long>> =
+        Prefs.plain.all.keys.mapNotNull { k ->
+            if (!k.startsWith(PREFIX)) return@mapNotNull null
+            val id = k.removePrefix(PREFIX).toIntOrNull() ?: return@mapNotNull null
+            val at = tryOrNull { Prefs.plain.getLong(stampKey(id), 0L) } ?: 0L
+            Triple(id, load(id), if (at > 0) at else 1L)   // marks saved before sync existed count as oldest
+        }
 }
 
 @Composable
 fun CamsCalculatorCard(courseId: Int) {
     var open by remember { mutableStateOf(false) }
-    var groups by remember(courseId) { mutableStateOf(CamsStore.load(courseId)) }
+    var groups by remember(courseId, DriveSync.appliedTick) { mutableStateOf(CamsStore.load(courseId)) }
     var menu by remember { mutableStateOf(false) }
     val totalEarned = groups.mapNotNull { it.earned }.sum()
     val totalWeight = groups.mapNotNull { it.weightValue }.sum()

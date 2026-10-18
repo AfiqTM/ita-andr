@@ -15,9 +15,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -46,6 +57,11 @@ class MainActivity : ComponentActivity() {
         pendingChooser = null
     }
 
+    // Google's consent screen for Drive (see DriveAuth)
+    private val driveConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        if (r.resultCode == RESULT_OK) DriveAuth.onConsentResult(this, r.data) else DriveAuth.consentCancelled()
+    }
+
     // Android 13+ asks before notifications can be shown
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -59,6 +75,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
+        DriveAuth.launchConsent = { pi -> driveConsent.launch(launchConsentRequest(pi)) }
         handleIntent(intent)
         setContent {
             ITaleemTheme {
@@ -98,7 +115,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     ASSIGNMENTS("Assignments", Icons.Filled.Checklist),
     ALERTS("Alerts", Icons.Filled.Notifications),
     WEBSITE("Website", Icons.Filled.Public),
-    OTHERS("Others", Icons.Filled.MoreHoriz)
+    OTHERS("Others", Icons.Filled.Pending)
 }
 
 @Composable
@@ -123,6 +140,10 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
             is TodoRoute -> nav.navigate(r)
             is CalcRoute -> nav.navigate(r)
             is ThemesRoute -> nav.navigate(r)
+            is DriveRoute -> nav.navigate(r)
+            is DriveFolderRoute -> nav.navigate(r)
+            is DriveFileRoute -> nav.navigate(r)
+            is OfflineRoute -> nav.navigate(r)
             else -> Unit
         }
     }
@@ -131,6 +152,11 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) { attachChooser(app.browser) }
+
+    // Sync with the website through Google Drive (to-dos, CAMS marks, pins)
+    val ctx = LocalContext.current
+    LaunchedEffect(uid) { if (uid > 0) DriveSync.configure(ctx) }
+    LaunchedEffect(DriveAuth.signedIn) { if (DriveAuth.signedIn) DriveSync.syncNow(force = true) }
 
     // Refresh the badges + widget data on launch, and again each time the app comes back to the foreground
     suspend fun refreshAll() {
@@ -180,6 +206,13 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         composable<TodoRoute> { TodoScreen(back) }
         composable<CalcRoute> { CalcScreen(back) }
         composable<ThemesRoute> { ThemesScreen(back) }
+        composable<DriveRoute> { MyDriveScreen(back, go) }
+        composable<DriveFolderRoute> { e ->
+            val r = e.toRoute<DriveFolderRoute>()
+            DriveFolderScreen(DriveRef(r.id, r.name, "application/vnd.google-apps.folder"), back, go)
+        }
+        composable<DriveFileRoute> { e -> val r = e.toRoute<DriveFileRoute>(); DriveFileScreen(DriveRef(r.id, r.name, r.mimeType), back) }
+        composable<OfflineRoute> { OfflineSupportScreen(back) }
         composable<ChatOpenRoute> { e -> val r = e.toRoute<ChatOpenRoute>(); ChatOpenScreen(r.userid, r.name, r.imageUrl, back) }
     }
 }
@@ -191,29 +224,17 @@ private fun MainTabs(go: Go) {
     Scaffold(
         containerColor = Theme.bg,
         bottomBar = {
-            NavigationBar(containerColor = Theme.surface, contentColor = Theme.txt) {
-                for (t in Tab.values()) {
-                    val badge = when (t) {
+            FloatingTabBar(
+                selected = tab,
+                badge = { t ->
+                    when (t) {
                         Tab.ASSIGNMENTS -> app.assignments.badgeCount
                         Tab.ALERTS -> app.notifs.count
                         else -> 0
                     }
-                    NavigationBarItem(
-                        selected = tab == t, onClick = { tab = t },
-                        icon = {
-                            BadgedBox(badge = {
-                                if (badge > 0) Badge(containerColor = Theme.accent, contentColor = Theme.onAccent) { Text(badge.toString()) }
-                            }) { Icon(t.icon, t.label) }
-                        },
-                        label = { Text(t.label, maxLines = 1) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Theme.accent, selectedTextColor = Theme.accent,
-                            unselectedIconColor = Theme.muted, unselectedTextColor = Theme.muted,
-                            indicatorColor = Color.Transparent
-                        )
-                    )
-                }
-            }
+                },
+                onSelect = { tab = it }
+            )
         }
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
@@ -225,6 +246,57 @@ private fun MainTabs(go: Go) {
                 Tab.OTHERS -> OthersScreen(go)
             }
             OfflineBanner(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
+        }
+    }
+}
+
+/**
+ * Floating, rounded tab bar like the iOS one. It scrolls sideways when the tabs don't fit the screen,
+ * and slides the selected tab into view.
+ */
+@Composable
+private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -> Unit) {
+    val tabs = Tab.values()
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val inner = maxWidth - 12.dp                       // minus the bar's own padding
+        val itemW = maxOf(76.dp, inner / tabs.size)        // all five fit on wide screens, otherwise it scrolls
+        val shape = RoundedCornerShape(34.dp)
+
+        LaunchedEffect(selected, itemW, inner) {
+            val item = with(density) { itemW.toPx() }
+            val view = with(density) { inner.toPx() }
+            scroll.animateScrollTo((item * (selected.ordinal + 0.5f) - view / 2f).toInt().coerceAtLeast(0))
+        }
+
+        Row(
+            Modifier.fillMaxWidth()
+                .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(shape)
+                .background(lerp(Theme.surface, Theme.line, 0.8f))
+                .border(1.dp, Theme.line, shape)
+                .horizontalScroll(scroll)
+                .padding(6.dp)
+        ) {
+            for (t in tabs) {
+                val on = t == selected
+                val n = badge(t)
+                val tint = if (on) Theme.accent else Theme.txt
+                Column(
+                    Modifier.width(itemW).clip(RoundedCornerShape(28.dp))
+                        .background(if (on) Theme.bg else Color.Transparent)
+                        .clickable { onSelect(t) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    BadgedBox(badge = {
+                        if (n > 0) Badge(containerColor = Theme.accent, contentColor = Theme.onAccent) { Text(n.toString()) }
+                    }) { Icon(t.icon, t.label, tint = tint, modifier = Modifier.size(26.dp)) }
+                    T(t.label, tint, 11, if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                }
+            }
         }
     }
 }

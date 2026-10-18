@@ -12,6 +12,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,48 +29,46 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import coil.compose.AsyncImage
 
 private fun hex(v: Long) = Color(0xFF000000L or v)
 
-// MARK: - Others tab
+// MARK: - Others tab (same list as the iOS app)
 
 @Composable
 fun OthersScreen(go: Go) {
     val app = LocalApp.current
     var offline by remember { mutableStateOf(OfflineCache.enabled) }
-    Column(Modifier.fillMaxSize()) {
-        TabTitle("Others")
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            // who is signed in
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                app.site?.userpictureurl?.takeIf { it.isNotEmpty() }?.let {
-                    AsyncImage(MoodleAPI.fileURL(it), null, Modifier.size(56.dp).clip(CircleShape).background(Theme.surface2),
-                        contentScale = ContentScale.Crop)
-                }
-                Column {
-                    T(app.site?.fullname ?: "", Theme.txt, 17, FontWeight.SemiBold)
-                    T(app.site?.sitename ?: "iTa'leem", Theme.muted, 12)
-                }
-            }
+    var size by remember { mutableStateOf("") }
+    LaunchedEffect(offline) { size = if (offline) withContext(Dispatchers.IO) { OfflineCache.sizeText() } else "" }
+    val pending = TodoStore.visible().count { it.completedAt == null }
 
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), Alignment.Center) { T("Others", Theme.txt, 18, FontWeight.SemiBold) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(Modifier.fillMaxWidth().glowCard()) {
-                OtherRow(Icons.Filled.Checklist, "To-Do List", "Tasks, extra classes and revision by subject") { go(TodoRoute) }
-                OtherRow(Icons.Filled.Calculate, "Final Exam Calculator", "Marks needed in the final exam") { go(CalcRoute) }
-                OtherRow(Icons.Filled.Palette, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
-                Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Icon(Icons.Filled.CloudOff, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
-                    Column(Modifier.weight(1f)) {
-                        T("Offline support", Theme.txt, 15, FontWeight.SemiBold)
-                        T("Course lists, contents, grades and alerts open with no internet", Theme.muted, 12)
-                    }
-                    Switch(offline, { offline = it; OfflineCache.enabled = it; if (!it) OfflineCache.clear() },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent, checkedThumbColor = Theme.onAccent,
-                            uncheckedTrackColor = Theme.surface2, uncheckedThumbColor = Theme.muted))
+                OtherRow(Icons.Outlined.AccountCircle, "My Profile", app.site?.fullname ?: "Your details") {
+                    go(UserProfileRoute(app.site?.userid ?: 0, 0, app.site?.fullname ?: "My Profile", app.site?.userpictureurl))
                 }
-                OfflineFilesSection(offline)
+                OtherRow(Icons.Outlined.Checklist, "To-Do List", if (pending == 0) "Nothing to do" else "$pending to do", badge = pending) { go(TodoRoute) }
+                OtherRow(Icons.Outlined.Calculate, "Final Exam Calculator", "Marks needed in the final exam") { go(CalcRoute) }
+                OtherRow(Icons.Outlined.Storage, "My Drive", DriveAuth.email ?: "Browse your Google Drive") { go(DriveRoute) }
+                OtherRow(Icons.Outlined.Palette, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
+                OtherRow(Icons.Outlined.CloudDownload, "Offline support",
+                    if (!offline) "Off \u00B7 nothing is saved"
+                    else "Opens saved data with no internet" + (if (size.isEmpty()) "" else " \u00B7 $size"),
+                    middle = {
+                        Switch(offline, {
+                            offline = it; OfflineCache.enabled = it
+                            if (!it) OfflineCache.clear()   // downloaded course files are separate and stay
+                        }, colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent, checkedThumbColor = Theme.onAccent,
+                            uncheckedTrackColor = Theme.surface2, uncheckedThumbColor = Theme.muted))
+                    }) { go(OfflineRoute) }
+                SyncStatusRow()
             }
 
             QuietButton("Sign out", Tone.red.copy(alpha = 0.85f), modifier = Modifier.fillMaxWidth()) { app.signOut() }
@@ -71,16 +76,71 @@ fun OthersScreen(go: Go) {
     }
 }
 
+/** One row of the Others list: icon, title + subtitle, optional count badge, optional control, chevron. */
 @Composable
-private fun OtherRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).bottomLine().padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Icon(icon, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
-        Column(Modifier.weight(1f)) {
-            T(title, Theme.txt, 15, FontWeight.SemiBold)
-            T(subtitle, Theme.muted, 12)
+private fun OtherRow(
+    icon: ImageVector, title: String, subtitle: String, badge: Int = 0,
+    middle: (@Composable () -> Unit)? = null, onClick: () -> Unit
+) {
+    Row(Modifier.fillMaxWidth().bottomLine().padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(icon, null, tint = Theme.accent, modifier = Modifier.size(26.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                T(title, Theme.txt, 17, FontWeight.SemiBold)
+                T(subtitle, Theme.muted, 13, maxLines = 2)
+            }
+            if (badge > 0 && middle == null) Text(badge.toString(), color = Theme.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(CircleShape).background(Theme.accent).padding(horizontal = 10.dp, vertical = 3.dp))
         }
-        Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted)
+        middle?.invoke()
+        IconButton(onClick) { Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted) }
+    }
+}
+
+/** "Sync with website" row: status line + Sync now / Connect (Google Drive, shared with the iOS app and the userscript) */
+@Composable
+private fun SyncStatusRow() {
+    val st = DriveSync.state
+    val text = when {
+        !DriveAuth.signedIn -> "Connect Google Drive to sync with the website"
+        st is SyncState.Idle -> "Not synced yet"
+        st is SyncState.Syncing -> "Syncing\u2026"
+        st is SyncState.Ok -> "Synced " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(st.at))
+        st is SyncState.NeedsSignIn -> "Connect Google Drive to sync with the website"
+        st is SyncState.Failed -> st.message
+        else -> ""
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(Icons.Outlined.Sync, null, tint = Theme.accent, modifier = Modifier.size(26.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            T("Sync with website", Theme.txt, 17, FontWeight.SemiBold)
+            T(text, Theme.muted, 13, maxLines = 2)
+        }
+        when {
+            !DriveAuth.signedIn || st is SyncState.NeedsSignIn ->
+                T("Connect", Theme.accent, 16, FontWeight.SemiBold, Modifier.clickable { DriveAuth.signIn() }.padding(4.dp))
+            st is SyncState.Syncing ->
+                CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+            else ->
+                T("Sync now", Theme.accent, 16, FontWeight.SemiBold, Modifier.clickable { DriveSync.syncNow(force = true) }.padding(4.dp))
+        }
+    }
+}
+
+/** Offline support > the extra options (course file downloads, mobile data, size limit, delete) */
+@Composable
+fun OfflineSupportScreen(onBack: () -> Unit) {
+    val on = remember { OfflineCache.enabled }
+    DetailScaffold("Offline support", onBack) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().glowCard()) {
+                if (!on) T("Offline support is off. Switch it on in Others to save data for use with no internet.",
+                    Theme.muted, 13, modifier = Modifier.padding(14.dp))
+                OfflineFilesSection(on)
+            }
+        }
     }
 }
 

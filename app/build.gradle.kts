@@ -17,11 +17,24 @@ android {
         versionName = "1.0"
     }
 
+    // Google Drive sign-in checks the app's signing-key SHA-1. The debug key GitHub Actions generates changes on every
+    // run, so copy your own debug.keystore (alias androiddebugkey, password android) to the repo root as
+    // italeem.keystore and every build, local or CI, gets the same SHA-1.
+    val sharedKey = rootProject.file("italeem.keystore")
+    signingConfigs {
+        if (sharedKey.exists()) create("shared") {
+            storeFile = sharedKey
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
             // Signed with the debug key so the release APK installs directly (sideloading).
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (sharedKey.exists()) signingConfigs.getByName("shared") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -55,4 +68,6 @@ dependencies {
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.glance:glance-appwidget:1.1.0")
+    // Google Drive sign-in (Authorization API; matched to your Android OAuth client by package name + SHA-1)
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
 }
