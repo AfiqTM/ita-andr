@@ -181,6 +181,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
             is CourseRoute -> nav.navigate(r)
             is WebRoute -> nav.navigate(r)
             is FileRoute -> nav.navigate(r)
+            is PageRoute -> nav.navigate(r)
             is FolderRoute -> nav.navigate(r)
             is ForumRoute -> nav.navigate(r)
             is PostsRoute -> nav.navigate(r)
@@ -260,6 +261,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         composable<CourseRoute> { e -> val r = e.toRoute<CourseRoute>(); RdrFontScope(RdrFont.BODY) { CourseDetailScreen(r.id, r.title, back, go) } }
         composable<WebRoute> { e -> val r = e.toRoute<WebRoute>(); WebActivityScreen(r.url, r.title, back) }
         composable<FileRoute> { e -> val r = e.toRoute<FileRoute>(); FileOpenScreen(r.url, r.title, back) }
+        composable<PageRoute> { e -> val r = e.toRoute<PageRoute>(); RdrFontScope(RdrFont.BODY) { PageScreen(r.courseId, r.cmid, r.name, back, go) } }
         composable<FolderRoute> { e -> val r = e.toRoute<FolderRoute>(); FolderScreen(r.courseId, r.cmid, r.title, back, go) }
         composable<ForumRoute> { e -> val r = e.toRoute<ForumRoute>(); ForumScreen(r.forumId, r.title, back, go) }
         composable<PostsRoute> { e -> val r = e.toRoute<PostsRoute>(); PostsScreen(r.discussionId, r.title, back) }

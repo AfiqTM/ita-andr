@@ -144,6 +144,7 @@ private fun ModuleRow(courseId: Int, m: Module, go: Go) {
     Row(
         Modifier.fillMaxWidth().combinedClickable(onLongClick = if (resFile != null) ({ menu = true }) else null, onClick = {
             when (m.modname) {
+                "page" -> go(PageRoute(courseId, m.id, m.name))
                 "forum" -> go(ForumRoute(m.instance ?: 0, m.name))
                 "assign" -> go(AssignmentRoute(courseId, m.id, m.name, m.url ?: ""))
                 "quiz" -> go(QuizRoute(courseId, m.id, m.name, m.url ?: ""))

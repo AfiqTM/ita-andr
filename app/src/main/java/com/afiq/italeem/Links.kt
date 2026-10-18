@@ -16,7 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * of the site opens in the app's themed web screen. Nothing leaves the app except mailto:/tel: style links.
  */
 object LinkRouter {
-    private val modViews = Regex(""".*/mod/(assign|quiz|forum|folder)/view\.php$""")
+    private val modViews = Regex(""".*/mod/(assign|quiz|forum|folder|page)/view\.php$""")
 
     /** A route for [go], or null when the link should be handed to Android (mailto:, tel:, ...). */
     suspend fun route(url: String, title: String): Any? {
@@ -55,6 +55,7 @@ object LinkRouter {
             path.contains("/mod/quiz/") -> QuizRoute(cm.course, cmid, n, url)
             path.contains("/mod/forum/") -> ForumRoute(cm.instance, n)
             path.contains("/mod/folder/") -> FolderRoute(cm.course, cmid, n)
+            path.contains("/mod/page/") -> PageRoute(cm.course, cmid, n)     // pages / announcements posted as a Page
             else -> null
         }
     }
