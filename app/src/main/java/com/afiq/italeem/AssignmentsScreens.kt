@@ -216,7 +216,7 @@ fun AssignmentsTabScreen(go: Go) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (r in AssignRange.values()) {
                                 val on = model.range == r
-                                T(r.title, if (on) Color.Black else Theme.txt, 13, FontWeight.SemiBold,
+                                T(r.title, if (on) Theme.onAccent else Theme.txt, 13, FontWeight.SemiBold,
                                     Modifier.clip(CircleShape).background(if (on) Theme.accent else Theme.surface2)
                                         .clickable { model.chooseRange(r) }.padding(horizontal = 12.dp, vertical = 6.dp))
                             }

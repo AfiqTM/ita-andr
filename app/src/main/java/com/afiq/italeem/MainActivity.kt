@@ -83,7 +83,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     ASSIGNMENTS("Assignments", Icons.Filled.Checklist),
     ALERTS("Alerts", Icons.Filled.Notifications),
     WEBSITE("Website", Icons.Filled.Public),
-    PROFILE("Profile", Icons.Filled.Person)
+    OTHERS("Others", Icons.Filled.MoreHoriz)
 }
 
 @Composable
@@ -105,6 +105,9 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
             is ChatsRoute -> nav.navigate(r)
             is ChatThreadRoute -> nav.navigate(r)
             is ChatOpenRoute -> nav.navigate(r)
+            is TodoRoute -> nav.navigate(r)
+            is CalcRoute -> nav.navigate(r)
+            is ThemesRoute -> nav.navigate(r)
             else -> Unit
         }
     }
@@ -148,6 +151,9 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         composable<PhotoRoute> { e -> val r = e.toRoute<PhotoRoute>(); PhotoViewerScreen(r.name, r.url1, r.url2, back) }
         composable<ChatsRoute> { ChatListScreen(back, go) }
         composable<ChatThreadRoute> { e -> val r = e.toRoute<ChatThreadRoute>(); ChatThreadScreen(r.convId, null, r.title, r.type, back) }
+        composable<TodoRoute> { TodoScreen(back) }
+        composable<CalcRoute> { CalcScreen(back) }
+        composable<ThemesRoute> { ThemesScreen(back) }
         composable<ChatOpenRoute> { e -> val r = e.toRoute<ChatOpenRoute>(); ChatOpenScreen(r.userid, r.name, r.imageUrl, back) }
     }
 }
@@ -170,7 +176,7 @@ private fun MainTabs(go: Go) {
                         selected = tab == t, onClick = { tab = t },
                         icon = {
                             BadgedBox(badge = {
-                                if (badge > 0) Badge(containerColor = Theme.accent, contentColor = Color.Black) { Text(badge.toString()) }
+                                if (badge > 0) Badge(containerColor = Theme.accent, contentColor = Theme.onAccent) { Text(badge.toString()) }
                             }) { Icon(t.icon, t.label) }
                         },
                         label = { Text(t.label, maxLines = 1) },
@@ -190,8 +196,9 @@ private fun MainTabs(go: Go) {
                 Tab.ASSIGNMENTS -> AssignmentsTabScreen(go)
                 Tab.ALERTS -> AlertsScreen(go)
                 Tab.WEBSITE -> SiteBrowserScreen(app.browser)
-                Tab.PROFILE -> ProfileScreen()
+                Tab.OTHERS -> OthersScreen(go)
             }
+            OfflineBanner(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
         }
     }
 }

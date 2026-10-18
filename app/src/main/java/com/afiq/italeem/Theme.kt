@@ -2,7 +2,9 @@
 
 package com.afiq.italeem
 
+import android.app.Activity
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,6 +24,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,38 +39,118 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
-// Colours taken 1:1 from the "iTa'leem AMOLED Dark" userscript
+// MARK: - Themes (port of Palette / AppTheme / ThemeStore from the iOS app)
+
+enum class CardStyle { GLOW, SOFT, TERMINAL, PIXEL, WESTERN }
+
+private fun c(v: Long) = Color(0xFF000000L or v)
+
+class Palette(
+    val bg: Long, val surface: Long, val surface2: Long, val titleBar: Long, val line: Long,
+    val txt: Long, val muted: Long, val accent: Long, val onAccent: Long,
+    val green: Long, val red: Long, val amber: Long, val blue: Long,
+    val glow: Long, val card: CardStyle
+) {
+    companion object {
+        val dark = Palette(0x000000, 0x060606, 0x0b0b0b, 0x0a0a0a, 0x1c1c1c, 0xe6e6e6, 0x9a9a9a, 0xD2B48C, 0x000000,
+            0x5fbf7f, 0xe0605a, 0xe0b050, 0x5a9be0, 0x1c1c1c, CardStyle.GLOW)
+        val light = Palette(0xF7F4EF, 0xFFFFFF, 0xF1EDE6, 0xEEE9E0, 0xE3DDD2, 0x1F1B16, 0x6B6458, 0x8A6A3B, 0xFFFFFF,
+            0x2C8A4B, 0xC23B35, 0x9A6A00, 0x2B6CB0, 0x000000, CardStyle.SOFT)
+        val terminal = Palette(0x020805, 0x06120B, 0x0A1B11, 0x08160E, 0x15402A, 0xA9F5BC, 0x5FA777, 0x39FF6E, 0x02140A,
+            0x39FF6E, 0xFF5C5C, 0xFFC83D, 0x4FB3FF, 0x0C3D20, CardStyle.TERMINAL)
+        val retro = Palette(0x000000, 0x0E0D00, 0x1A1800, 0x141200, 0x5A5100, 0xF3EEC4, 0x9B9560, 0xFFE628, 0x000000,
+            0x7CFF6B, 0xFF5A4F, 0xFFA928, 0x58B4FF, 0x4A4300, CardStyle.PIXEL)
+        val redDead = Palette(0x020202, 0x080808, 0x101010, 0x050505, 0x2E100C, 0xE8E2D8, 0x8E8882, 0xC8281C, 0xFFFFFF,
+            0x8FA35A, 0xFF5440, 0xFF8040, 0x7C9BB0, 0x000000, CardStyle.WESTERN)
+    }
+}
+
+enum class AppTheme(
+    val key: String, val title: String, val detail: String, val light: Boolean, val mono: Boolean,
+    val palette: Palette, val covers: List<Pair<Long, Long>>, val coverDim: Float
+) {
+    DARK("dark", "Dark", "True black with the tan accent. Easy on the eyes at night.", false, false, Palette.dark,
+        listOf(0x5A4630L to 0x9C8156L, 0x2F4858L to 0x5D8AA8L, 0x5B3A47L to 0xA06A7EL,
+            0x2F5240L to 0x5E9478L, 0x5E4A25L to 0xB58F45L, 0x3D3B66L to 0x7A78C2L), 0.8f),
+    LIGHT("light", "Light", "Warm off-white with a deeper tan accent. Easier to read in bright light.", true, false, Palette.light,
+        listOf(0xF1E8DAL to 0xE0CFB4L, 0xDFE8F0L to 0xC3D4E2L, 0xF0DFE5L to 0xE0C3CFL,
+            0xDDECE3L to 0xBFD9C9L, 0xF2E9CFL to 0xE3CFA0L, 0xE2E2F1L to 0xC9C8E6L), 1f),
+    TERMINAL("terminal", "Terminal", "Terminal look: near-black, neon green and a monospaced font.", false, true, Palette.terminal,
+        listOf(0x03120AL to 0x0B3A1CL, 0x021512L to 0x0A3A35L, 0x0A1204L to 0x2A3F0AL,
+            0x041208L to 0x0F4A24L, 0x02130FL to 0x0C4040L, 0x0A1005L to 0x1E3A12L), 0.75f),
+    RETRO("retro", "Retro", "Old-school arcade: black and olive tiles, yellow accent, hard pixel edges and a pixel-style font.", false, true, Palette.retro,
+        listOf(0x0E0D00L to 0x2B2700L, 0x0A0A0AL to 0x2A2A18L, 0x140A00L to 0x3D2600L,
+            0x081000L to 0x24330AL, 0x100012L to 0x2E1A36L, 0x00101AL to 0x0A2E44L), 0.85f),
+    RED_DEAD("reddead", "Red Dead Redemption 2", "Rockstar-poster look: black and red, stencil-style caps headings, flat cards with a red banner strip.", false, false, Palette.redDead,
+        listOf(0x030303L to 0x1A0605L, 0x050303L to 0x220706L, 0x030303L to 0x140404L,
+            0x060303L to 0x260807L, 0x040404L to 0x1E0605L, 0x030202L to 0x160505L), 0.6f)
+}
+
+/** The chosen theme. Reading `theme` inside a composable makes it redraw when the theme changes. */
+object ThemeStore {
+    var theme by mutableStateOf(AppTheme.DARK)
+        private set
+
+    fun load() {
+        val k = Prefs.plain.getString("theme", null)
+        theme = AppTheme.values().firstOrNull { it.key == k } ?: AppTheme.DARK
+    }
+
+    fun select(t: AppTheme) {
+        theme = t
+        Prefs.plain.edit().putString("theme", t.key).apply()
+    }
+}
+
+// Every colour reads from the palette of the chosen theme
 object Theme {
-    val bg = Color(0xFF000000)
-    val surface = Color(0xFF060606)
-    val surface2 = Color(0xFF0B0B0B)
-    val titleBar = Color(0xFF0A0A0A)   // "General" title bar / table headers
-    val line = Color(0xFF1C1C1C)
-    val txt = Color(0xFFE6E6E6)
-    val muted = Color(0xFF9A9A9A)
-    val accent = Color(0xFFD2B48C)
+    private val p: Palette get() = ThemeStore.theme.palette
+    val bg: Color get() = c(p.bg)
+    val surface: Color get() = c(p.surface)
+    val surface2: Color get() = c(p.surface2)
+    val titleBar: Color get() = c(p.titleBar)
+    val line: Color get() = c(p.line)
+    val txt: Color get() = c(p.txt)
+    val muted: Color get() = c(p.muted)
+    val accent: Color get() = c(p.accent)
+    /** Text / icons drawn on top of an accent-coloured background */
+    val onAccent: Color get() = c(p.onAccent)
 }
 
 object Tone {
-    val green = Color(0xFF5FBF7F)
-    val red = Color(0xFFE0605A)
-    val amber = Color(0xFFE0B050)
-    val blue = Color(0xFF5A9BE0)
+    val green: Color get() = c(ThemeStore.theme.palette.green)
+    val red: Color get() = c(ThemeStore.theme.palette.red)
+    val amber: Color get() = c(ThemeStore.theme.palette.amber)
+    val blue: Color get() = c(ThemeStore.theme.palette.blue)
 }
+
+val PixelFamily = FontFamily(Font(R.font.pixel_regular, FontWeight.Normal), Font(R.font.pixel_bold, FontWeight.Bold))
+val RocksFamily = FontFamily(Font(R.font.rocks_caps))
+val ZillaFamily = FontFamily(Font(R.font.zilla_medium, FontWeight.Normal), Font(R.font.zilla_bold, FontWeight.Bold))
 
 @Composable
 fun ITaleemTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Theme.accent, onPrimary = Color.Black,
-            background = Theme.bg, onBackground = Theme.txt,
-            surface = Theme.surface, onSurface = Theme.txt,
-            surfaceContainer = Theme.surface, surfaceContainerHigh = Theme.surface2,
-            surfaceVariant = Theme.surface2, onSurfaceVariant = Theme.muted,
-            outline = Theme.line, secondaryContainer = Theme.surface2, onSecondaryContainer = Theme.accent
-        ),
-        content = content
+    val t = ThemeStore.theme
+    val p = t.palette
+    val view = LocalView.current
+    SideEffect {
+        val w = (view.context as? Activity)?.window
+        if (w != null) androidx.core.view.WindowCompat.getInsetsController(w, view).apply {
+            isAppearanceLightStatusBars = t.light
+            isAppearanceLightNavigationBars = t.light
+        }
+    }
+    val scheme = if (t.light) lightColorScheme(
+        primary = c(p.accent), onPrimary = c(p.onAccent), background = c(p.bg), onBackground = c(p.txt),
+        surface = c(p.surface), onSurface = c(p.txt), surfaceContainer = c(p.surface), surfaceContainerHigh = c(p.surface2),
+        surfaceVariant = c(p.surface2), onSurfaceVariant = c(p.muted), outline = c(p.line)
+    ) else darkColorScheme(
+        primary = c(p.accent), onPrimary = c(p.onAccent), background = c(p.bg), onBackground = c(p.txt),
+        surface = c(p.surface), onSurface = c(p.txt), surfaceContainer = c(p.surface), surfaceContainerHigh = c(p.surface2),
+        surfaceVariant = c(p.surface2), onSurfaceVariant = c(p.muted), outline = c(p.line),
+        secondaryContainer = c(p.surface2), onSecondaryContainer = c(p.accent)
     )
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 // MARK: - Text helpers
@@ -116,15 +201,34 @@ fun fmt(ts: Long?, time: Boolean = true): String {
 
 // MARK: - Modifiers
 
-/** Soft dark glow behind cards (the 10/30/64px rgba(28,28,28) shadows from the userscript) */
+/** Card background in the style of the chosen theme: glow (Dark), soft shadow (Light), outlined glow (Terminal),
+ *  hard offset block (Retro), red banner strip (Red Dead). */
 fun Modifier.glowCard(radius: Dp = 14.dp): Modifier {
+    val p = ThemeStore.theme.palette
     val shape = RoundedCornerShape(radius)
-    val g = Color(0xFF1C1C1C)
-    return this
-        .shadow(18.dp, shape, ambientColor = g, spotColor = g)
-        .shadow(6.dp, shape, ambientColor = g, spotColor = g)
-        .clip(shape)
-        .background(Theme.surface)
+    val g = c(p.glow)
+    val line = c(p.line)
+    var m: Modifier = this
+    when (p.card) {
+        CardStyle.GLOW -> m = m.shadow(18.dp, shape, ambientColor = g, spotColor = g).shadow(6.dp, shape, ambientColor = g, spotColor = g)
+        CardStyle.SOFT -> m = m.shadow(6.dp, shape, ambientColor = Color(0x44000000), spotColor = Color(0x44000000))
+        CardStyle.TERMINAL -> m = m.shadow(14.dp, shape, ambientColor = g, spotColor = g)
+        CardStyle.PIXEL -> m = m.drawBehind {
+            drawRoundRect(g, topLeft = Offset(4.dp.toPx(), 4.dp.toPx()), size = size,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.toPx()))
+        }
+        CardStyle.WESTERN -> m = m.shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+    }
+    m = m.clip(shape).background(c(p.surface))
+    when (p.card) {
+        CardStyle.GLOW -> {}
+        CardStyle.PIXEL -> m = m.border(2.dp, line, shape)
+        CardStyle.WESTERN -> m = m.border(1.dp, line, shape).drawBehind {
+            drawRect(c(p.accent), size = androidx.compose.ui.geometry.Size(size.width, 4.dp.toPx()))
+        }
+        else -> m = m.border(1.dp, line, shape)
+    }
+    return m
 }
 
 fun Modifier.bottomLine(color: Color = Theme.line): Modifier = drawBehind {
@@ -136,6 +240,18 @@ fun Modifier.topLine(color: Color = Theme.line): Modifier = drawBehind {
 }
 
 // MARK: - Small building blocks
+
+private fun themedFont(size: Int, weight: FontWeight?, mono: Boolean): FontFamily? {
+    val t = ThemeStore.theme
+    val heading = size >= 20 || (size >= 15 && (weight ?: FontWeight.Normal) >= FontWeight.SemiBold)
+    return when {
+        mono -> FontFamily.Monospace
+        t == AppTheme.RETRO -> if (heading) PixelFamily else FontFamily.Monospace
+        t == AppTheme.TERMINAL -> FontFamily.Monospace
+        t == AppTheme.RED_DEAD -> if (heading) RocksFamily else ZillaFamily
+        else -> null
+    }
+}
 
 @Composable
 fun T(
@@ -156,7 +272,7 @@ fun T(
         fontStyle = if (italic) FontStyle.Italic else null,
         textDecoration = if (strike) TextDecoration.LineThrough else null,
         textAlign = align,
-        fontFamily = if (mono) androidx.compose.ui.text.font.FontFamily.Monospace else null
+        fontFamily = themedFont(size, weight, mono)
     )
 }
 
@@ -179,7 +295,7 @@ fun StatusPill(text: String, color: Color) {
 @Composable
 fun CountBadge(n: Int, color: Color = Theme.accent) {
     Text(
-        n.toString(), color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        n.toString(), color = Theme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.clip(CircleShape).background(color).padding(horizontal = 6.dp, vertical = 1.dp)
     )
 }
@@ -190,8 +306,8 @@ fun AccentButton(text: String, enabled: Boolean = true, modifier: Modifier = Mod
         onClick = onClick, enabled = enabled, modifier = modifier,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Theme.accent, contentColor = Color.Black,
-            disabledContainerColor = Theme.accent.copy(alpha = 0.35f), disabledContentColor = Color.Black.copy(alpha = 0.6f)
+            containerColor = Theme.accent, contentColor = Theme.onAccent,
+            disabledContainerColor = Theme.accent.copy(alpha = 0.35f), disabledContentColor = Theme.onAccent.copy(alpha = 0.6f)
         ),
         contentPadding = PaddingValues(vertical = 14.dp)
     ) { Text(text, fontWeight = FontWeight.SemiBold) }
@@ -239,7 +355,7 @@ fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -
             .background(if (on) Theme.accent else Theme.surface2)
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
-    ) { T(text, if (on) Color.Black else Theme.txt, 14, FontWeight.SemiBold) }
+    ) { T(text, if (on) Theme.onAccent else Theme.txt, 14, FontWeight.SemiBold) }
 }
 
 /** Dark text field with the app's border treatment. */
@@ -301,7 +417,7 @@ fun DetailScaffold(
                 },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Black, titleContentColor = Theme.txt, actionIconContentColor = Theme.txt
+                    containerColor = Theme.bg, titleContentColor = Theme.txt, actionIconContentColor = Theme.txt
                 )
             )
         },
@@ -310,4 +426,4 @@ fun DetailScaffold(
     )
 }
 
-val cardBorder = BorderStroke(1.dp, Theme.line)
+val cardBorder: BorderStroke get() = BorderStroke(1.dp, Theme.line)

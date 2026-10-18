@@ -170,6 +170,8 @@ fun FolderScreen(courseId: Int, cmid: Int, title: String, onBack: () -> Unit, go
             }
             if (loading) Spinner()
         }
+        Spacer(Modifier.height(16.dp))
+        CamsCalculatorCard(courseId)
     }
 }
 

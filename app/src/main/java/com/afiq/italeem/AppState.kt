@@ -98,6 +98,7 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
         MoodleAPI.token = ""
         MoodleAPI.privateToken = null
         SiteBrowser.wipeSession()
+        OfflineCache.clear()
         viewModelScope.launch { AttendanceStore.clear() }
         courses.reset(); assignments.reset(); notifs.reset(); ChatStore.unread = 0
         browser.resetForSignOut()
