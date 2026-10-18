@@ -100,9 +100,9 @@ fun UserProfileScreen(userid: Int, courseId: Int, name: String, imageUrl: String
                             .clickable { go(ChatOpenRoute(userid, displayName, imageUrl ?: p?.profileimageurl)) }.padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.ChatBubbleOutline, null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Filled.ChatBubbleOutline, null, tint = Theme.onAccent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        T("Message", Color.Black, 15, FontWeight.SemiBold)
+                        T("Message", Theme.onAccent, 15, FontWeight.SemiBold)
                     }
                 }
                 // stats

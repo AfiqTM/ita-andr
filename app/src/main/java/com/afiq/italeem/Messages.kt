@@ -120,7 +120,7 @@ fun MessagesButton(onClick: () -> Unit) {
         if (ChatStore.unread > 0) {
             Text(
                 if (ChatStore.unread > 99) "99+" else "${ChatStore.unread}",
-                color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                color = Theme.onAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp)
                     .clip(CircleShape).background(Theme.accent).border(1.5.dp, Theme.bg, CircleShape)
                     .widthIn(min = 17.dp).padding(horizontal = 5.dp), textAlign = TextAlign.Center
@@ -384,7 +384,7 @@ fun ChatThreadScreen(convIdInitial: Int, toUser: Int?, title: String, type: Int,
                     }
                     IconButton({ scope.launch { send() } }, Modifier.size(40.dp).clip(CircleShape)
                         .background(if (canSend) Theme.accent else Theme.muted.copy(alpha = 0.4f)), enabled = canSend) {
-                        Icon(Icons.Filled.ArrowUpward, "Send", tint = Color.Black)
+                        Icon(Icons.Filled.ArrowUpward, "Send", tint = Theme.onAccent)
                     }
                 }
             }
@@ -432,9 +432,9 @@ fun ChatThreadScreen(convIdInitial: Int, toUser: Int?, title: String, type: Int,
                                         T(n, Theme.accent.copy(alpha = 0.85f), 12, FontWeight.Medium, Modifier.padding(horizontal = 4.dp))
                                     } }
                                     val shape = RoundedCornerShape(18.dp)
-                                    T(text, if (mine) Color.Black else Theme.txt,
+                                    T(text, if (mine) Theme.onAccent else Theme.txt,
                                         modifier = Modifier.clip(shape)
-                                            .background(if (mine) Theme.accent else Color(0xFF232323))
+                                            .background(if (mine) Theme.accent else Theme.surface2)
                                             .then(if (mine) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.08f), shape))
                                             .padding(horizontal = 13.dp, vertical = 9.dp))
                                     if (lastInGroup) T(ChatTime.timeOnly(m.timecreated), Theme.muted, 10, modifier = Modifier.padding(horizontal = 4.dp))

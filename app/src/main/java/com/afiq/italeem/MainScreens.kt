@@ -223,8 +223,8 @@ fun CoursesScreen(go: Go) {
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Filled.Visibility, null, tint = Color.Black, modifier = Modifier.size(16.dp))
-                            T("Show again", Color.Black, 13, FontWeight.SemiBold)
+                            Icon(Icons.Filled.Visibility, null, tint = Theme.onAccent, modifier = Modifier.size(16.dp))
+                            T("Show again", Theme.onAccent, 13, FontWeight.SemiBold)
                         }
                     } else {
                         IconButton(
@@ -270,7 +270,7 @@ fun CourseCard(course: Course) {
                 SubcomposeAsyncImage(
                     model = MoodleAPI.fileURL(img), contentDescription = null,
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                    colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(0.8f, 0.8f, 0.8f, 1f) }),
+                    colorFilter = ThemeStore.theme.coverDim.let { d -> ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(d, d, d, 1f) }) },
                     loading = { DefaultCover(course) }, error = { DefaultCover(course) }
                 )
             } else DefaultCover(course)
@@ -286,23 +286,21 @@ fun CourseCard(course: Course) {
     }
 }
 
-// Used when a course has no (usable) image: a clearly visible tonal gradient picked per course
-private val palettes = listOf(
-    0xFF5A4630 to 0xFF9C8156, 0xFF2F4858 to 0xFF5D8AA8, 0xFF5B3A47 to 0xFFA06A7E,
-    0xFF2F5240 to 0xFF5E9478, 0xFF5E4A25 to 0xFFB58F45, 0xFF3D3B66 to 0xFF7A78C2
-)
-
+// Used when a course has no (usable) image: a tonal gradient picked per course, from the current theme
 @Composable
 fun DefaultCover(course: Course) {
-    val p = palettes[Math.abs(course.id) % palettes.size]
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(p.first), Color(p.second))))) {
+    val t = ThemeStore.theme
+    val p = t.covers[Math.abs(course.id) % t.covers.size]
+    val fg = if (t.light) Theme.txt else Color.White
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(
+        listOf(Color(0xFF000000L or p.first), Color(0xFF000000L or p.second))))) {
         Box(Modifier.align(Alignment.TopEnd).offset(x = 30.dp, y = (-30).dp).size(120.dp)
-            .clip(CircleShape).background(Color.White.copy(alpha = 0.10f)))
+            .clip(CircleShape).background(fg.copy(alpha = 0.10f)))
         Box(Modifier.align(Alignment.BottomEnd).offset(x = (-50).dp, y = 40.dp).size(90.dp)
-            .clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
-        Icon(Icons.Filled.Book, null, tint = Color.White.copy(alpha = 0.30f),
+            .clip(CircleShape).background(fg.copy(alpha = 0.08f)))
+        Icon(Icons.Filled.Book, null, tint = fg.copy(alpha = 0.30f),
             modifier = Modifier.align(Alignment.TopStart).padding(14.dp).size(34.dp))
-        T(course.shortname ?: course.fullname, Color.White, 20, FontWeight.Bold,
+        T(course.shortname ?: course.fullname, fg, 20, FontWeight.Bold,
             Modifier.align(Alignment.BottomStart).padding(14.dp), maxLines = 1)
     }
 }

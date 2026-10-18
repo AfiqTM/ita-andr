@@ -19,3 +19,6 @@ typealias Go = (Any) -> Unit
 @Serializable object ChatsRoute
 @Serializable data class ChatThreadRoute(val convId: Int, val toUser: Int, val title: String, val type: Int)
 @Serializable data class ChatOpenRoute(val userid: Int, val name: String, val imageUrl: String? = null)
+@Serializable object TodoRoute
+@Serializable object CalcRoute
+@Serializable object ThemesRoute

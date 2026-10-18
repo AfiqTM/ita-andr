@@ -48,6 +48,7 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
         Prefs.saveSession(s)
         loggedIn = true
         SyncScheduler.schedule(ctxApp)
+        Notifier.scheduleTodos(TodoStore.visible())
     }
 
     suspend fun refreshSite() {
@@ -93,11 +94,16 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
 
     fun signOut() {
         SyncScheduler.cancel(ctxApp)
+        androidx.work.WorkManager.getInstance(ctxApp).cancelUniqueWork(OfflineFileStore.WORK)
         Prefs.deleteSession()
         Prefs.deleteSite()
         MoodleAPI.token = ""
         MoodleAPI.privateToken = null
         SiteBrowser.wipeSession()
+        OfflineCache.clear()
+        OfflineQueue.clear()
+        OfflineFileStore.clearAll()
+        Notifier.resetState()   // cancels the scheduled reminders (to-dos stay on the phone)
         viewModelScope.launch { AttendanceStore.clear() }
         courses.reset(); assignments.reset(); notifs.reset(); ChatStore.unread = 0
         browser.resetForSignOut()

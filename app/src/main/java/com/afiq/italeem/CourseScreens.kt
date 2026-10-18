@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.afiq.italeem
 
@@ -6,6 +6,7 @@ import android.content.Intent
 import android.webkit.MimeTypeMap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -117,8 +118,12 @@ private fun ModuleRow(courseId: Int, m: Module, go: Go) {
         return
     }
     val web = { go(WebRoute(m.url ?: Site.URL, m.name)) }
+    // press and hold a file: Download / Remove download
+    val resFile = if (m.modname == "resource") m.contents?.firstOrNull { it.fileurl != null } else null
+    var menu by remember { mutableStateOf(false) }
+    Box {
     Row(
-        Modifier.fillMaxWidth().clickable {
+        Modifier.fillMaxWidth().combinedClickable(onLongClick = if (resFile != null) ({ menu = true }) else null, onClick = {
             when (m.modname) {
                 "forum" -> go(ForumRoute(m.instance ?: 0, m.name))
                 "assign" -> go(AssignmentRoute(courseId, m.id, m.name, m.url ?: ""))
@@ -130,11 +135,14 @@ private fun ModuleRow(courseId: Int, m: Module, go: Go) {
                 }
                 else -> web()
             }
-        }.padding(14.dp),
+        }).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(iconFor(m.modname), null, tint = Theme.accent, modifier = Modifier.size(24.dp))
         T(m.name, Theme.txt, modifier = Modifier.weight(1f))
+        FileStateIcon(resFile)
+    }
+    FileDownloadMenu(resFile, menu) { menu = false }
     }
 }
 
@@ -158,18 +166,26 @@ fun FolderScreen(courseId: Int, cmid: Int, title: String, onBack: () -> Unit, go
             error?.let { T(it, Theme.muted, 13) }
             Column(Modifier.fillMaxWidth().glowCard()) {
                 files.filter { it.fileurl != null }.forEach { c ->
-                    Row(Modifier.fillMaxWidth().clickable { go(FileRoute(MoodleAPI.fileURL(c.fileurl!!), c.filename ?: "File")) }
-                        .padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Filled.Description, null, tint = Theme.accent)
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            T(c.filename ?: "File", Theme.txt)
-                            T(fmt(c.timemodified, time = false), Theme.muted, 12)
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menu = true },
+                            onClick = { go(FileRoute(MoodleAPI.fileURL(c.fileurl!!), c.filename ?: "File")) })
+                            .padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Filled.Description, null, tint = Theme.accent)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                T(c.filename ?: "File", Theme.txt)
+                                T(fmt(c.timemodified, time = false), Theme.muted, 12)
+                            }
+                            FileStateIcon(c)
                         }
+                        FileDownloadMenu(c, menu) { menu = false }
                     }
                 }
             }
             if (loading) Spinner()
         }
+        Spacer(Modifier.height(16.dp))
+        CamsCalculatorCard(courseId)
     }
 }
 
@@ -192,11 +208,18 @@ fun FileOpenScreen(url: String, title: String, onBack: () -> Unit) {
 
     LaunchedEffect(url) {
         try {
-            val r = MoodleAPI.http(Request.Builder().url(url).build())
-            if (r.code != 200) throw APIError("Download failed (HTTP ${r.code})")
-            val f = withContext(Dispatchers.IO) {
-                val dir = File(ctx.cacheDir, "dl").apply { mkdirs() }
-                File(dir, title.replace(Regex("[^A-Za-z0-9._ -]"), "_")).apply { writeBytes(r.bytes) }
+            // a copy saved by "Download course files": used straight away when there is no internet
+            val saved = withContext(Dispatchers.IO) { OfflineFileStore.localCopy(url) }
+            if (saved != null && !OfflineNet.online) { file = saved; open(saved, false); return@LaunchedEffect }
+            val f = try {
+                val r = MoodleAPI.http(Request.Builder().url(url).build())
+                if (r.code != 200) throw APIError("Download failed (HTTP ${r.code})")
+                withContext(Dispatchers.IO) {
+                    val dir = File(ctx.cacheDir, "dl").apply { mkdirs() }
+                    File(dir, title.replace(Regex("[^A-Za-z0-9._ -]"), "_")).apply { writeBytes(r.bytes) }
+                }
+            } catch (e: java.io.IOException) {
+                saved ?: throw e   // connection dropped: fall back to the saved copy if there is one
             }
             file = f
             open(f, false)

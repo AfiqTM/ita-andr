@@ -33,6 +33,7 @@ val AppJson = Json {
     isLenient = true
     coerceInputValues = true
     explicitNulls = false
+    encodeDefaults = true
 }
 
 class APIError(override val message: String, val code: String? = null) : Exception(message) {
@@ -146,7 +147,13 @@ object MoodleAPI {
         val fb = FormBody.Builder()
         items.forEach { fb.add(it.first, it.second) }
         val req = Request.Builder().url("${Site.URL}/webservice/rest/server.php").post(fb.build()).build()
-        val body = http(req).text()
+        val body = try {
+            http(req).text().also { OfflineCache.showing = false }
+        } catch (e: java.io.IOException) {
+            // no connection: use the last saved answer for read-only calls
+            OfflineCache.fallback(fn, params)?.let { OfflineCache.showing = true; return it }
+            throw e
+        }
         val t = body.trim()
         if (!(t.startsWith("{") || t.startsWith("["))) return body
         val obj: Any = try {
@@ -158,7 +165,9 @@ object MoodleAPI {
                 if (obj.has("errorcode")) obj.optString("errorcode") else null
             )
         }
-        return decodeEntities(obj, null).toString()
+        val out = decodeEntities(obj, null).toString()
+        OfflineCache.store(fn, params, out)
+        return out
     }
 
     suspend inline fun <reified T> call(fn: String, params: Map<String, Any?> = emptyMap()): T =
