@@ -20,7 +20,7 @@ import java.security.MessageDigest
 /**
  * Offline support (simplified port): the last good answer of the read-only Moodle calls is saved on the phone and is
  * used when the site can't be reached. Course lists, course contents, grades, forums, notifications and
- * assignment info open with no internet. (Course file downloads and the offline submission queue are not ported yet.)
+ * assignment info open with no internet.
  */
 object OfflineCache {
     /** True while saved data is being shown instead of live data (drives the "Offline" pill) */

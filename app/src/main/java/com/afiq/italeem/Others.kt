@@ -63,6 +63,7 @@ fun OthersScreen(go: Go) {
                         colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent, checkedThumbColor = Theme.onAccent,
                             uncheckedTrackColor = Theme.surface2, uncheckedThumbColor = Theme.muted))
                 }
+                OfflineFilesSection(offline)
             }
 
             QuietButton("Sign out", Tone.red.copy(alpha = 0.85f), modifier = Modifier.fillMaxWidth()) { app.signOut() }
@@ -100,6 +101,18 @@ fun ThemesScreen(onBack: () -> Unit) {
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             T("Pick the look of the app. The change applies straight away and is remembered.", Theme.muted, 13)
+            var iconFollows by remember { mutableStateOf(AppIcons.followsTheme) }
+            Row(Modifier.fillMaxWidth().glowCard().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f)) {
+                    T("Change app icon with theme", Theme.txt, 15, FontWeight.SemiBold)
+                    T("The home-screen icon matches the theme. Some launchers take a few seconds to update.", Theme.muted, 12)
+                }
+                Switch(iconFollows, {
+                    iconFollows = it; AppIcons.followsTheme = it; AppIcons.apply(Prefs.appContext, ThemeStore.theme)
+                }, colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent, checkedThumbColor = Theme.onAccent,
+                    uncheckedTrackColor = Theme.surface2, uncheckedThumbColor = Theme.muted))
+            }
             for (t in AppTheme.values()) ThemeCard(t, t == ThemeStore.theme) { ThemeStore.select(t) }
         }
     }

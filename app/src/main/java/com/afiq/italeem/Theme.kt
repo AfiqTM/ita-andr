@@ -99,6 +99,7 @@ object ThemeStore {
     fun select(t: AppTheme) {
         theme = t
         Prefs.plain.edit().putString("theme", t.key).apply()
+        AppIcons.apply(Prefs.appContext, t)
     }
 }
 

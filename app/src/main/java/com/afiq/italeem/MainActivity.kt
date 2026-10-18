@@ -2,7 +2,9 @@
 
 package com.afiq.italeem
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.ValueCallback
@@ -31,6 +33,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -40,6 +44,13 @@ class MainActivity : ComponentActivity() {
     private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         pendingChooser?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
         pendingChooser = null
+    }
+
+    // Android 13+ asks before notifications can be shown
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && !Notifier.canPost(this)) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,13 +64,17 @@ class MainActivity : ComponentActivity() {
             ITaleemTheme {
                 CompositionLocalProvider(LocalApp provides app) {
                     Box(Modifier.fillMaxSize()) {
-                        if (app.loggedIn) RootNav(attachChooser = { b ->
-                            b.onFileChooser = { cb, params ->
-                                pendingChooser?.onReceiveValue(null)
-                                pendingChooser = cb
-                                try { chooser.launch(params.createIntent()); true } catch (e: Exception) { pendingChooser = null; false }
-                            }
-                        }) else LoginScreen()
+                        if (app.loggedIn) {
+                            LaunchedEffect(Unit) { askNotificationPermission() }
+                            RootNav(attachChooser = { b ->
+                                b.onFileChooser = { cb, params ->
+                                    pendingChooser?.onReceiveValue(null)
+                                    pendingChooser = cb
+                                    try { chooser.launch(params.createIntent()); true } catch (e: Exception) { pendingChooser = null; false }
+                                }
+                            })
+                        } else LoginScreen()
+                        ThemeOverlay()   // CRT scanlines (Terminal) / aged grain (Red Dead), touches pass through
                     }
                 }
             }
@@ -123,6 +138,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         app.notifs.refresh(uid)
         app.assignments.load(uid)
         tryOrNull { AttendanceSync.refresh(uid) }
+        tryOrNull { OfflineQueue.flush() }   // changes made offline, if the phone is online now
     }
     LaunchedEffect(uid) { refreshAll() }
     val owner = LocalLifecycleOwner.current
@@ -132,6 +148,16 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         }
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+
+    // New messages / alerts: checked every 60 s while the app is on screen (the background job covers the rest)
+    LaunchedEffect(uid, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                tryOrNull { Notifier.checkIncoming(uid) }
+                delay(60_000)
+            }
+        }
     }
 
     NavHost(nav, startDestination = MainRoute) {

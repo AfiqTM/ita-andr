@@ -68,7 +68,8 @@ object FlexBoolSerializer : KSerializer<Boolean> {
     val filename: String? = null,
     val fileurl: String? = null,
     val filesize: Long? = null,
-    val timemodified: Long? = null
+    val timemodified: Long? = null,
+    val mimetype: String? = null
 ) {
     val key: String get() = (fileurl ?: "") + (filename ?: "")
 }
@@ -80,7 +81,8 @@ object FlexBoolSerializer : KSerializer<Boolean> {
     val smallmessage: String? = null,
     val timecreated: Long? = null,
     val read: Boolean? = null,
-    val contexturl: String? = null
+    val contexturl: String? = null,
+    val component: String? = null
 )
 
 @Serializable data class DiscResp(val discussions: List<Discussion> = emptyList())
@@ -129,11 +131,22 @@ object FlexBoolSerializer : KSerializer<Boolean> {
     val duedate: Long? = null,
     val intro: String? = null,
     val submissiondrafts: Int? = null,
-    val configs: List<AssignCfg>? = null
+    val configs: List<AssignCfg>? = null,
+    val introattachments: List<IntroFile>? = null
 ) {
     fun cfg(plugin: String, name: String): String? =
         configs?.firstOrNull { it.subtype == "assignsubmission" && it.plugin == plugin && it.name == name }?.value
     fun enabled(plugin: String) = cfg(plugin, "enabled") == "1"
+}
+
+/** A file the lecturer attached to the assignment description */
+@Serializable data class IntroFile(
+    val filename: String? = null,
+    val fileurl: String? = null,
+    val filesize: Long? = null,
+    val timemodified: Long? = null
+) {
+    val key: String get() = fileurl ?: filename ?: "file"
 }
 
 @Serializable data class StatusResp(val lastattempt: LastAttempt? = null, val feedback: Feedback? = null)

@@ -115,6 +115,7 @@ object TodoStore {
 
     private fun persist() {
         Prefs.plain.edit().putString(KEY, AppJson.encodeToString(ListSerializer(TodoItem.serializer()), items)).apply()
+        Notifier.scheduleTodos(items)   // reminders follow every change (new, edited, done, deleted)
     }
 
     private fun now() = System.currentTimeMillis() / 1000

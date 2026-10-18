@@ -166,6 +166,7 @@ class AssignmentsModel {
                 out.addAll(part)
             }
             items = out
+            Notifier.scheduleAssignments(out)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -292,6 +293,8 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
     val removedFiles = remember { mutableStateListOf<String>() }
     var confirmRemove by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var showShare by remember { mutableStateOf(false) }
+    var sharePick by remember { mutableStateOf<SharePick?>(null) }
 
     val subStatus = status?.lastattempt?.submission?.status ?: ""
     val canEdit = status?.lastattempt?.canedit ?: true
@@ -299,6 +302,9 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
     val existingFiles: List<FileRef> =
         (status?.lastattempt?.submission?.plugins ?: emptyList()).filter { it.type == "file" }
             .flatMap { p -> (p.fileareas ?: emptyList()).flatMap { it.files ?: emptyList() } }
+
+    /** Submitted files the share sheet can offer */
+    val shareableFiles = existingFiles.filter { it.fileurl != null }.map { ShareItem(it.key, it.filename ?: "File", it.fileurl) }
 
     fun savedText(s: StatusResp?): String? =
         (s?.lastattempt?.submission?.plugins ?: emptyList()).firstOrNull { it.type == "onlinetext" }
@@ -323,6 +329,9 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
         loading = false
     }
 
+    // a queued change reached the site (see OfflineQueue): show the new state
+    LaunchedEffect(OfflineQueue.sentTick) { if (OfflineQueue.sentTick > 0) assign?.let { loadStatus(it) } }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         scope.launch {
             for (u in uris) {
@@ -335,27 +344,30 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
     fun save(a: Assign, submit: Boolean) {
         scope.launch {
             busy = true; message = null
+            val keep = existingFiles.filter { it.key !in removedFiles }
+            // The same job object is used for a normal tap and for the offline queue
+            val job = SubmissionJob(
+                kind = JobKind.SAVE, assignId = a.id, name = a.name, due = a.duedate, userid = uid,
+                text = if (a.enabled("onlinetext")) text else null, submit = submit,
+                // Saving files replaces the whole file area, so it is rebuilt when files were added or removed
+                rebuildFiles = a.enabled("file") && (picked.isNotEmpty() || removedFiles.isNotEmpty()),
+                keep = keep.mapNotNull { f -> f.fileurl?.let { KeptFile(f.filename ?: "file", it) } }
+            )
             try {
-                var item: Int? = null
-                val keep = existingFiles.filter { it.key !in removedFiles }
-                if (a.enabled("file") && (picked.isNotEmpty() || removedFiles.isNotEmpty())) {
-                    // Saving files replaces the whole file area, so rebuild it: files being kept + new files.
-                    val toUpload = mutableListOf<File>()
-                    for (f in keep) toUpload.add(MoodleAPI.downloadToTemp(f))
-                    toUpload.addAll(picked)
-                    for (f in toUpload) item = MoodleAPI.uploadDraft(f, item ?: 0)
-                    if (toUpload.isEmpty()) item = MoodleAPI.emptyDraftId()   // everything removed
-                }
-                val body = if (a.enabled("onlinetext")) text else null
-                MoodleAPI.saveSubmission(a.id, body, item)
-                if (submit) MoodleAPI.submitForGrading(a.id)
+                MoodleAPI.runJob(job, picked.toList())
                 picked.clear(); removedFiles.clear()
                 message = if (submit) "Submitted for grading."
                     else if (hasSubmission) "Changes saved."
                     else if (a.submissiondrafts == 1) "Draft saved." else "Submitted."
                 loadStatus(a)
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { message = e.message }
+            catch (e: Exception) {
+                if (OfflineQueue.shouldQueue(e)) {
+                    OfflineQueue.enqueue(job, picked.toList())
+                    picked.clear(); removedFiles.clear()
+                    message = "No internet. Saved on your phone, it will be sent automatically."
+                } else message = e.message
+            }
             busy = false
         }
     }
@@ -363,14 +375,21 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
     fun removeSubmission(a: Assign) {
         scope.launch {
             busy = true; message = null
+            val job = SubmissionJob(kind = JobKind.REMOVE, assignId = a.id, name = a.name, due = a.duedate, userid = uid,
+                hasText = a.enabled("onlinetext"), hasFiles = a.enabled("file"))
             try {
-                MoodleAPI.removeSubmission(a.id, uid, a.enabled("onlinetext"), a.enabled("file"))
+                MoodleAPI.runJob(job, emptyList())
                 picked.clear(); removedFiles.clear()
                 text = ""; textLoaded = false
                 message = "Submission removed."
                 loadStatus(a)
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { message = e.message }
+            catch (e: Exception) {
+                if (OfflineQueue.shouldQueue(e)) {
+                    OfflineQueue.enqueue(job, emptyList())
+                    message = "No internet. The removal will be sent automatically."
+                } else message = e.message
+            }
             busy = false
         }
     }
@@ -396,21 +415,47 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                 a.intro?.plainText?.takeIf { it.isNotEmpty() }?.let {
                     T(it, Theme.txt, modifier = Modifier.fillMaxWidth().glowCard().padding(16.dp))
                 }
+                // lecturer's attached files (same as the "attachments" shown on the Moodle website)
+                val intro = (a.introattachments ?: emptyList()).filter { it.fileurl != null }
+                if (intro.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().glowCard().padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            T("ATTACHMENTS", Theme.muted, 12)
+                            intro.forEach { f ->
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    f.fileurl?.let { go(FileRoute(MoodleAPI.fileURL(it), f.filename ?: "File")) }
+                                }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Icon(Icons.Filled.Description, null, tint = Theme.accent)
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        T(f.filename ?: "File", Theme.accent, maxLines = 2)
+                                        f.timemodified?.takeIf { it > 0 }?.let { T(fmt(it), Theme.muted, 12) }
+                                    }
+                                }
+                            }
+                        }
+                        ShareButton("Share files") { showShare = true }
+                    }
+                }
 
                 // submission card
                 val fileOn = a.enabled("file")
                 val textOn = a.enabled("onlinetext")
                 Column(Modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     T("SUBMISSION", Theme.muted, 12)
+                    QueuedNote(a.id)
                     if (!(fileOn || textOn)) {
                         T("This assignment doesn't accept online submissions.", Theme.muted)
                     } else if (!canEdit) {
                         T("Submission is locked.", Theme.muted)
                         existingFiles.forEach { f ->
-                            Row(Modifier.fillMaxWidth().clickable { f.fileurl?.let { go(FileRoute(MoodleAPI.fileURL(it), f.filename ?: "File")) } },
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Filled.Description, null, tint = Theme.accent)
-                                T(f.filename ?: "File", Theme.txt, maxLines = 1)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.weight(1f).clickable { f.fileurl?.let { go(FileRoute(MoodleAPI.fileURL(it), f.filename ?: "File")) } },
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Filled.Description, null, tint = Theme.accent)
+                                    T(f.filename ?: "File", Theme.txt, maxLines = 1)
+                                }
+                                if (f.fileurl != null) ShareButton("Share submitted files") { sharePick = SharePick(shareableFiles, setOf(f.key)) }
                             }
                         }
                     } else {
@@ -426,6 +471,9 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                                     ) {
                                         Icon(Icons.Filled.Description, null, tint = if (removed) Theme.muted else Theme.accent)
                                         T(f.filename ?: "File", if (removed) Theme.muted else Theme.txt, maxLines = 1, strike = removed)
+                                    }
+                                    if (!removed && f.fileurl != null) {
+                                        ShareButton("Share submitted files") { sharePick = SharePick(shareableFiles, setOf(f.key)) }
                                     }
                                     IconButton({ if (removed) removedFiles.remove(f.key) else removedFiles.add(f.key) }) {
                                         Icon(if (removed) Icons.Filled.Undo else Icons.Filled.Delete, if (removed) "Undo" else "Remove",
@@ -474,6 +522,13 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
             if (loading) Spinner()
         }
     }
+
+    if (showShare) {
+        val items = (assign?.introattachments ?: emptyList()).filter { it.fileurl != null }
+            .map { ShareItem(it.key, it.filename ?: "File", it.fileurl) }
+        if (items.isNotEmpty()) SharePickerSheet(items) { showShare = false }
+    }
+    sharePick?.let { p -> SharePickerSheet(p.items, p.selected) { sharePick = null } }
 
     if (confirmRemove) {
         AlertDialog(
