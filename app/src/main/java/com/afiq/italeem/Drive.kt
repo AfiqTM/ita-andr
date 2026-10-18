@@ -157,10 +157,10 @@ object DriveAuth {
         signedIn = true
         Prefs.plain.edit().putBoolean(K_SIGNED_IN, true).apply()
         busy = false
-        scope.launch { tryOrNull { DriveAPI.userEmail(t) }?.let { setEmail(it) } }
+        scope.launch { tryOrNull { DriveAPI.userEmail(t) }?.let { saveEmail(it) } }
     }
 
-    private fun setEmail(e: String) {
+    private fun saveEmail(e: String) {
         email = e
         Prefs.plain.edit().putString(K_EMAIL, e).apply()
     }
@@ -186,7 +186,7 @@ object DriveAuth {
                 throw DriveError("Your Google login expired. Please sign in again.", notSignedIn = true)
             }
             token = t; expiry = System.currentTimeMillis() + 50 * 60_000L
-            if (email == null) tryOrNull { DriveAPI.userEmail(t) }?.let { setEmail(it) }
+            if (email == null) tryOrNull { DriveAPI.userEmail(t) }?.let { saveEmail(it) }
             t
         }
     }
