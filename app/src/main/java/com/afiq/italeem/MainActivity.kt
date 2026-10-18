@@ -135,9 +135,9 @@ private enum class Tab(val label: String) {
 @Composable
 private fun TabGlyph(tab: Tab, tint: Color, label: String) {
     when (tab) {
-        Tab.ALERTS -> Icon(Icons.Filled.Notifications, label, tint = tint, modifier = Modifier.size(22.dp))
-        Tab.WEBSITE -> Icon(Icons.Filled.Public, label, tint = tint, modifier = Modifier.size(22.dp))
-        else -> Canvas(Modifier.size(22.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        Tab.ALERTS -> Icon(Icons.Filled.Notifications, label, tint = tint, modifier = Modifier.size(28.dp))
+        Tab.WEBSITE -> Icon(Icons.Filled.Public, label, tint = tint, modifier = Modifier.size(28.dp))
+        else -> Canvas(Modifier.size(25.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             val u = size.width / 24f
             when (tab) {
                 Tab.COURSES -> {
@@ -325,14 +325,14 @@ private fun MainTabs(go: Go) {
 }
 
 /**
- * Floating, rounded tab bar like the iOS one: a ~56dp pill with 22dp icons and 10-11sp labels (it used to be ~80dp tall).
+ * Floating, rounded tab bar like the iOS one: a ~62dp pill with 24-28dp icons and 11sp labels, measured from the iOS screenshot.
  * The selected tab is a darker inset of the same bar (no ripple, no accent block); only its icon and label take the accent colour.
  * A label too wide for its slot (long words, mono / pixel fonts) shrinks to fit.
  */
 @Composable
 private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -> Unit) {
     val tabs = Tab.values()
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp)) {
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 10.dp)) {
         val labelSize = if (ThemeStore.theme == AppTheme.RED_DEAD) 10 else 11
         val shape = RoundedCornerShape(30.dp)
         val tabShape = RoundedCornerShape(26.dp)
@@ -352,7 +352,7 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
                 val n = badge(t)
                 val tint = if (on) Theme.accent else Theme.txt
                 Column(
-                    Modifier.weight(1f).height(48.dp).clip(tabShape)
+                    Modifier.weight(1f).height(54.dp).clip(tabShape)
                         .background(if (on) inset else Color.Transparent)
                         .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onSelect(t) },
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,

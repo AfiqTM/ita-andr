@@ -179,7 +179,7 @@ fun CoursesScreen(go: Go) {
     Refreshable(onRefresh = { m.load(); m.loadAll() }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             item {
                 // intro animation per theme (Greeting.kt): gunshot, Pac-Man or decoding symbols
@@ -231,13 +231,14 @@ fun CoursesScreen(go: Go) {
                             T("Show again", Theme.onAccent, 13, FontWeight.SemiBold)
                         }
                     } else {
-                        IconButton(
-                            onClick = { scope.launch { m.toggleStar(c) } },
-                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(34.dp).clip(CircleShape)
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(8.dp).size(40.dp).clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.45f))
+                                .clickable { scope.launch { m.toggleStar(c) } },
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(if (starred) Icons.Filled.Star else Icons.Filled.StarBorder, if (starred) "Unstar" else "Star",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(22.dp),
                                 tint = if (starred) Color(0xFF000000L or ThemeStore.theme.onCoverAccent) else Color.White.copy(alpha = 0.85f))
                         }
                     }
@@ -270,7 +271,7 @@ fun CoursesScreen(go: Go) {
 fun CourseCard(course: Course) {
     Column(Modifier.fillMaxWidth().glowCard()) {
         val img = course.courseimage
-        Box(Modifier.fillMaxWidth().height(98.dp)) {
+        Box(Modifier.fillMaxWidth().height(110.dp)) {
             if (img != null && img.startsWith("http") && !img.lowercase().contains(".svg")) {
                 SubcomposeAsyncImage(
                     model = MoodleAPI.fileURL(img), contentDescription = null,
@@ -280,7 +281,7 @@ fun CourseCard(course: Course) {
                 )
             } else DefaultCover(course)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             T(course.fullname.replace("_", " "), Theme.txt, 15, FontWeight.SemiBold)
             course.progress?.let { p ->
                 val frac = (p / 100).toFloat().coerceIn(0f, 1f)
@@ -301,15 +302,15 @@ fun SearchField(
 ) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier.height(42.dp).clip(shape).background(Theme.surface).border(1.dp, Theme.line, shape).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+        modifier.height(46.dp).clip(shape).background(Theme.surface).border(1.dp, Theme.line, shape).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(Icons.Filled.Search, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
+        Icon(Icons.Filled.Search, null, tint = Theme.muted, modifier = Modifier.size(22.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) T(placeholder, Theme.muted.copy(alpha = 0.8f), 15)
+            if (value.isEmpty()) T(placeholder, Theme.muted.copy(alpha = 0.8f), 16)
             BasicTextField(
                 value = value, onValueChange = onChange, singleLine = true,
-                textStyle = LocalTextStyle.current.copy(color = Theme.txt, fontSize = 15.sp, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, letterSpacing = 0.sp),
+                textStyle = LocalTextStyle.current.copy(color = Theme.txt, fontSize = 16.sp, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, letterSpacing = 0.sp),
                 cursorBrush = SolidColor(Theme.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
                 keyboardActions = keyboardActions, modifier = Modifier.fillMaxWidth()
@@ -325,7 +326,7 @@ fun SearchField(
 /** The large closed-book illustration on a course cover (solid, drawn in one colour). */
 @Composable
 fun BookGlyph(tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(width = 38.dp, height = 45.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+    Canvas(modifier.size(width = 53.dp, height = 63.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val u = size.width / 47f
         drawRoundRect(tint, Offset.Zero, Size(47f * u, 41f * u), CornerRadius(7f * u))                       // cover
         drawRoundRect(tint, Offset(5f * u, 44.5f * u), Size(40f * u, 11.5f * u), CornerRadius(5.5f * u))     // pages
@@ -358,10 +359,10 @@ fun DefaultCover(course: Course) {
     val t = ThemeStore.theme
     val p = t.covers[Math.abs(course.id) % t.covers.size]
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF000000L or p.first), Color(0xFF000000L or p.second))))) {
-        BookGlyph(Theme.accent.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 54.dp))
+        BookGlyph(Theme.accent.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 22.dp))
         T((course.shortname ?: course.fullname).replace("_", " "),
             if (t == AppTheme.RED_DEAD) Color.White else Theme.accent.copy(alpha = 0.92f),
-            if (t == AppTheme.RETRO) 17 else 20, FontWeight.Bold,
+            if (t == AppTheme.RETRO) 19 else 22, FontWeight.Bold,
             Modifier.align(Alignment.BottomStart).padding(14.dp), maxLines = 1, heading = true)
     }
 }
@@ -388,7 +389,7 @@ class NotifBadgeModel {
 
 @Composable
 fun TabTitle(title: String, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         T(title, Theme.txt, 20, FontWeight.SemiBold, Modifier.weight(1f))
         actions()
     }

@@ -559,9 +559,7 @@ fun T(
             androidx.compose.ui.graphics.Shadow(c(theme.palette.glow), Offset(with(d) { 2.dp.toPx() }, with(d) { 2.dp.toPx() }), 0f)
         else -> null
     }
-    // small captions are drawn 1sp smaller than the numbers in the code, to match the iOS proportions
-    val tuned = if (size in 12..13) size - 1f else size.toFloat()
-    val fontPx = tuned * scale
+    val fontPx = size * scale
     // natural line height for one line, a relaxed 1.28 for paragraphs (Material's default was 24sp for everything)
     val lh = if (maxLines != 1 && size >= 14) (fontPx * 1.28f).sp else androidx.compose.ui.unit.TextUnit.Unspecified
     val base = if (shadow != null) LocalTextStyle.current.copy(shadow = shadow) else LocalTextStyle.current
@@ -594,16 +592,16 @@ fun Spinner(modifier: Modifier = Modifier) {
 @Composable
 fun StatusPill(text: String, color: Color) {
     Text(
-        text, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
         modifier = Modifier.clip(CircleShape).background(color.copy(alpha = 0.16f))
-            .padding(horizontal = 9.dp, vertical = 3.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     )
 }
 
 @Composable
 fun CountBadge(n: Int, color: Color = Theme.accent) {
     Text(
-        n.toString(), color = Theme.onAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+        n.toString(), color = Theme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.clip(CircleShape).background(color).padding(horizontal = 6.dp, vertical = 1.dp)
     )
 }
@@ -641,7 +639,7 @@ fun <A> TextTabs(
     items: List<A>, selected: A, label: (A) -> String, onSelect: (A) -> Unit,
     trailing: (@Composable (A) -> Unit)? = null
 ) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
         for (i in items) {
             val on = i == selected
             Row(
@@ -661,7 +659,7 @@ fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -
     Box(
         modifier.clip(RoundedCornerShape(10.dp))
             .background(if (on) Theme.accent else Theme.surface2)
-            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) { T(text, if (on) Theme.onAccent else Theme.txt, 14, FontWeight.SemiBold) }
 }
