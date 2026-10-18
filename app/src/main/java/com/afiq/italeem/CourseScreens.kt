@@ -90,7 +90,7 @@ private fun CourseContent(courseId: Int, go: Go) {
         catch (e: Exception) { error = e.message }
         loading = false
     }
-    LaunchedEffect(courseId) { load() }
+    SavedFirstEffect(courseId) { load() }
 
     Refreshable(onRefresh = { load() }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -146,6 +146,7 @@ private fun ModuleRow(courseId: Int, m: Module, go: Go) {
             when (m.modname) {
                 "forum" -> go(ForumRoute(m.instance ?: 0, m.name))
                 "assign" -> go(AssignmentRoute(courseId, m.id, m.name, m.url ?: ""))
+                "quiz" -> go(QuizRoute(courseId, m.id, m.name, m.url ?: ""))
                 "attendance" -> go(AttendanceRoute(m.id, courseId, m.name, m.url ?: ""))
                 "folder" -> go(FolderRoute(courseId, m.id, m.name))
                 "resource" -> {
@@ -172,7 +173,7 @@ fun FolderScreen(courseId: Int, cmid: Int, title: String, onBack: () -> Unit, go
     var files by remember { mutableStateOf<List<ModContent>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(cmid) {
+    suspend fun load() {
         try {
             val secs = MoodleAPI.call<List<CourseSection>>("core_course_get_contents", mapOf("courseid" to courseId))
             files = secs.flatMap { it.modules }.firstOrNull { it.id == cmid }?.contents ?: emptyList()
@@ -180,6 +181,7 @@ fun FolderScreen(courseId: Int, cmid: Int, title: String, onBack: () -> Unit, go
         catch (e: Exception) { error = e.message }
         loading = false
     }
+    SavedFirstEffect(cmid) { load() }
     DetailScaffold(title, onBack) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             error?.let { T(it, Theme.muted, 13) }
@@ -276,7 +278,7 @@ fun ForumScreen(forumId: Int, title: String, onBack: () -> Unit, go: Go) {
         catch (e: Exception) { error = e.message }
         loading = false
     }
-    LaunchedEffect(forumId) { load() }
+    SavedFirstEffect(forumId) { load() }
     DetailScaffold(title, onBack) { pad ->
         Refreshable(onRefresh = { load() }, modifier = Modifier.padding(pad).fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -303,12 +305,13 @@ fun PostsScreen(discussionId: Int, title: String, onBack: () -> Unit) {
     var posts by remember { mutableStateOf<List<Post>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(discussionId) {
+    suspend fun load() {
         try { posts = MoodleAPI.call<PostsResp>("mod_forum_get_discussion_posts", mapOf("discussionid" to discussionId)).posts }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = e.message }
         loading = false
     }
+    SavedFirstEffect(discussionId) { load() }
     DetailScaffold(title, onBack) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             error?.let { e -> item { T(e, Theme.muted, 13) } }
@@ -332,7 +335,7 @@ private fun Grades(courseId: Int) {
     var items by remember { mutableStateOf<List<GradeItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(courseId) {
+    suspend fun load() {
         try {
             items = MoodleAPI.call<GradesResp>("gradereport_user_get_grade_items",
                 mapOf("courseid" to courseId, "userid" to (app.site?.userid ?: 0))).usergrades.firstOrNull()?.gradeitems ?: emptyList()
@@ -340,6 +343,7 @@ private fun Grades(courseId: Int) {
         catch (e: Exception) { error = e.message }
         loading = false
     }
+    SavedFirstEffect(courseId) { load() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Column(Modifier.fillMaxWidth().glowCard()) {
             error?.let { T(it, Theme.muted, 13, modifier = Modifier.padding(16.dp)) }
@@ -367,12 +371,13 @@ private fun Participants(courseId: Int, go: Go) {
     var query by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(courseId) {
+    suspend fun load() {
         try { people = MoodleAPI.call("core_enrol_get_enrolled_users", mapOf("courseid" to courseId)) }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = "Participant list isn't available for this course (${e.message})" }
         loading = false
     }
+    SavedFirstEffect(courseId) { load() }
     val shown = people.sortedBy { it.fullname }.filter { query.isEmpty() || it.fullname.contains(query, ignoreCase = true) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { AppField(query, { query = it }, "Search participants", Modifier.fillMaxWidth()) }

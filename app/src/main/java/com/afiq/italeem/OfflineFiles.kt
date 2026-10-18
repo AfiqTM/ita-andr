@@ -60,6 +60,28 @@ object OfflineNet {
 
     /** Mobile data, a hotspot or a data-saver connection */
     val metered: Boolean get() = cm.isActiveNetworkMetered
+
+    /** Same as [online] but observable, so the pill can switch between "Offline" and "slow" */
+    var onlineState by mutableStateOf(true)
+        private set
+
+    private var started = false
+
+    /** Call once from App.onCreate. A drop-out counts against the connection quality (OfflineQuality). */
+    fun start() {
+        if (started) return
+        started = true
+        onlineState = online
+        tryOrNull {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) { onlineState = true }
+                override fun onLost(network: android.net.Network) {
+                    onlineState = false
+                    OfflineQuality.recordFailure()   // dropping out repeatedly = unstable
+                }
+            })
+        }
+    }
 }
 
 object OfflineFileSettings {
@@ -484,7 +506,7 @@ fun OfflineFilesSection(offlineOn: Boolean) {
 }
 
 @Composable
-private fun SwitchRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String,
+fun SwitchRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String,
                       checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {

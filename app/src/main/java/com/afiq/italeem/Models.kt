@@ -226,3 +226,26 @@ object FlexBoolSerializer : KSerializer<Boolean> {
     val roles: List<UPRole>? = null,
     val enrolledcourses: List<UPCourse>? = null
 )
+
+// Quizzes (shown by QuizScreen; saved for offline use by OfflinePrefetch)
+@Serializable data class QuizResp(val quizzes: List<Quiz> = emptyList())
+@Serializable data class Quiz(
+    val id: Int,
+    val coursemodule: Int = 0,
+    val name: String = "",
+    val intro: String? = null,
+    val timeopen: Long? = null,
+    val timeclose: Long? = null,
+    val timelimit: Long? = null,
+    val attempts: Int? = null,
+    val grade: Double? = null
+)
+@Serializable data class QuizAttemptsResp(val attempts: List<QuizAttempt> = emptyList())
+@Serializable data class QuizAttempt(
+    val id: Int,
+    val attempt: Int? = null,
+    val state: String? = null,
+    val timestart: Long? = null,
+    val timefinish: Long? = null,
+    val sumgrades: Double? = null
+)

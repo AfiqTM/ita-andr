@@ -141,19 +141,78 @@ object MoodleAPI {
         else -> v
     }
 
+    /**
+     * Every Moodle web-service call goes through here.
+     *  - cache-only mode (a screen painting its saved copy): answer from disk, never the network
+     *  - read-only call with a saved copy: wait for the site only as long as OfflineQuality allows (4 s, 1.5 s when the
+     *    connection is slow, 1 s when unstable), then show the saved copy. The request keeps running in the
+     *    background; when it lands it is saved and the open screens swap to it (OfflineCache.freshTick).
+     *  - no saved copy, or a write: wait for the site as before
+     */
     suspend fun raw(fn: String, params: Map<String, Any?> = emptyMap()): String {
+        val mode = kotlin.coroutines.coroutineContext[OfflineMode]
+        if (mode?.cacheOnly == true) {
+            if (!OfflineCache.isCacheable(fn)) throw java.io.IOException("Not saved")
+            return OfflineCache.fallback(fn, params) ?: throw NoSavedCopy()
+        }
+        val background = mode?.background == true
+        // writes (submit, mark read, send ...) and uncacheable reads are never shared or answered from disk
+        if (!OfflineCache.isCacheable(fn)) {
+            return fetchLive(fn, params).also { if (!background) OfflineCache.markOnline() }
+        }
+        val key = OfflineCache.key(fn, params)
+        val request = OfflineCache.join(key) { fetchLive(fn, params) }
+
+        // a background job always waits for the site (it exists to refresh the saved copy); so does a call with nothing saved
+        if (background || !OfflineCache.has(fn, params)) {
+            return try {
+                request.await().also { if (!background) OfflineCache.markOnline() }
+            } catch (e: java.io.IOException) {
+                if (background) throw e
+                // no connection: use the last saved answer for read-only calls
+                OfflineCache.fallback(fn, params)?.let { OfflineCache.showing = true; it } ?: throw e
+            }
+        }
+
+        return try {
+            val live = kotlinx.coroutines.withTimeoutOrNull(OfflineQuality.waitLimitMs) { request.await() }
+            if (live != null) {
+                OfflineCache.markOnline()
+                live
+            } else {
+                // too slow: saved copy now, the late answer is saved when it arrives and screens swap to it
+                val old = OfflineCache.fallback(fn, params)
+                if (old != null) {
+                    OfflineCache.markStale(key)
+                    OfflineCache.showing = true
+                    old
+                } else request.await()
+            }
+        } catch (e: java.io.IOException) {
+            OfflineCache.fallback(fn, params)?.let { OfflineCache.showing = true; it } ?: throw e
+        }
+    }
+
+    /** The real request. Runs in the app scope so that a late answer is still saved after the screen is gone. */
+    private suspend fun fetchLive(fn: String, params: Map<String, Any?>): String {
         val items = mutableListOf("wstoken" to token, "wsfunction" to fn, "moodlewsrestformat" to "json")
         flatten(params, null, items)
         val fb = FormBody.Builder()
         items.forEach { fb.add(it.first, it.second) }
         val req = Request.Builder().url("${Site.URL}/webservice/rest/server.php").post(fb.build()).build()
-        val body = try {
-            http(req).text().also { OfflineCache.showing = false }
+        val t0 = System.nanoTime()
+        val res = try {
+            http(req)
         } catch (e: java.io.IOException) {
-            // no connection: use the last saved answer for read-only calls
-            OfflineCache.fallback(fn, params)?.let { OfflineCache.showing = true; return it }
+            OfflineQuality.recordFailure()
             throw e
         }
+        if (res.code >= 500 && OfflineCache.isCacheable(fn)) {   // a read that the server fumbled: the saved copy is used instead
+            OfflineQuality.recordFailure()
+            throw java.io.IOException("Server error (HTTP ${res.code})")
+        }
+        OfflineQuality.record((System.nanoTime() - t0) / 1e9, res.bytes.size)
+        val body = res.text()
         val t = body.trim()
         if (!(t.startsWith("{") || t.startsWith("["))) return body
         val obj: Any = try {
@@ -166,7 +225,7 @@ object MoodleAPI {
             )
         }
         val out = decodeEntities(obj, null).toString()
-        OfflineCache.store(fn, params, out)
+        OfflineCache.live(fn, params, out)
         return out
     }
 

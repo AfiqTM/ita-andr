@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import coil.compose.AsyncImage
 
@@ -65,7 +66,15 @@ fun OthersScreen(go: Go) {
                     middle = {
                         Switch(offline, {
                             offline = it; OfflineCache.enabled = it
-                            if (!it) OfflineCache.clear()   // downloaded course files are separate and stay
+                            if (!it) {
+                                OfflineCache.clear()   // downloaded course files are separate and stay
+                                SyncScheduler.cancelData(Prefs.appContext)
+                            } else {
+                                // switched on: download everything now, then about every 12 hours
+                                SyncScheduler.scheduleData(Prefs.appContext)
+                                val uid = app.site?.userid ?: 0
+                                OfflineCache.appScope.launch { tryOrNull { OfflinePrefetch.run(uid, force = true) } }
+                            }
                         }, colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent, checkedThumbColor = Theme.onAccent,
                             uncheckedTrackColor = Theme.surface2, uncheckedThumbColor = Theme.muted))
                     }) { go(OfflineRoute) }
@@ -130,15 +139,68 @@ private fun SyncStatusRow() {
     }
 }
 
-/** Offline support > the extra options (course file downloads, mobile data, size limit, delete) */
+/** Offline support > download now, mobile data, connection status, then the course file options */
 @Composable
 fun OfflineSupportScreen(onBack: () -> Unit) {
+    val app = LocalApp.current
     val on = remember { OfflineCache.enabled }
+    var mobile by remember { mutableStateOf(OfflineCache.mobileData) }
+    val active = OfflinePrefetch.active
+    val online = OfflineNet.onlineState
+    val last = OfflineCache.lastDownload
+    val lastText = if (last <= 0) "Last download: never"
+        else "Last download: " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+            .format(java.util.Date(last))
+    val blocked = online && !OfflinePrefetch.canDownload
+    val quality = when (OfflineQuality.quality) {
+        ConnectionQuality.GOOD -> "Good"
+        ConnectionQuality.SLOW -> "Slow \u00B7 saved data is shown first"
+        ConnectionQuality.UNSTABLE -> "Unstable \u00B7 saved data is shown first"
+    }
+
+    fun downloadNow() {
+        val uid = app.site?.userid ?: return
+        if (active) return
+        OfflineCache.appScope.launch { tryOrNull { OfflinePrefetch.run(uid, force = true) } }
+    }
+
     DetailScaffold("Offline support", onBack) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Column(Modifier.fillMaxWidth().glowCard()) {
-                if (!on) T("Offline support is off. Switch it on in Others to save data for use with no internet.",
-                    Theme.muted, 13, modifier = Modifier.padding(14.dp))
+                if (on) {
+                    // Download now: everything the app can show offline (courses, assignments, quizzes, forums, grades ...)
+                    Row(Modifier.fillMaxWidth().bottomLine().clickable(enabled = !active && online) { downloadNow() }.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Icon(Icons.Filled.Download, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
+                        Column(Modifier.weight(1f)) {
+                            T("Download now", Theme.txt, 15, FontWeight.SemiBold)
+                            T(when {
+                                active -> "Downloading\u2026 " + OfflinePrefetch.progress
+                                !online -> "No internet \u00B7 $lastText"
+                                blocked -> "Waiting for Wi-Fi \u00B7 $lastText"
+                                else -> lastText
+                            }, Theme.muted, 12, maxLines = 2)
+                        }
+                        if (active) CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                    }
+                    SwitchRow(Icons.Filled.Wifi, "Download on mobile data",
+                        if (mobile) "Saved data also updates on mobile data" else "Off \u00B7 background downloads wait for Wi-Fi", mobile) {
+                        mobile = it; OfflineCache.mobileData = it
+                        SyncScheduler.scheduleData(Prefs.appContext)
+                        if (it) downloadNow()   // allowed again: catch up now
+                    }
+                    Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Icon(Icons.Filled.SignalCellularAlt, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
+                        Column(Modifier.weight(1f)) {
+                            T("Connection", Theme.txt, 15, FontWeight.SemiBold)
+                            T(if (!online) "Offline \u00B7 showing saved data" else quality, Theme.muted, 12, maxLines = 2)
+                        }
+                    }
+                } else {
+                    T("Offline support is off. Switch it on in Others to save data for use with no internet.",
+                        Theme.muted, 13, modifier = Modifier.padding(14.dp))
+                }
                 OfflineFilesSection(on)
             }
         }

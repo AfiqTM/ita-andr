@@ -133,8 +133,10 @@ class AssignmentsModel {
     // One call for the course list, one for every assignment, then one status call per assignment (8 at a time).
     // Only the first load shows a spinner; later refreshes update quietly.
     suspend fun load(uid: Int) {
-        if (running) return
-        running = true
+        val painting = kotlin.coroutines.coroutineContext[OfflineMode]?.cacheOnly == true
+        if (running && !painting) return
+        val owns = !running   // a saved-copy paint never takes over (or releases) a live load's "running" flag
+        if (owns) running = true
         ensureRange()
         try {
             if (items.isEmpty()) loading = true
@@ -156,7 +158,7 @@ class AssignmentsModel {
                 val part = coroutineScope {
                     chunk.map { (a, cid, cn) ->
                         async {
-                            val s = tryOrNull {
+                            val s = tryOrNullSaved {
                                 MoodleAPI.call<StatusResp>("mod_assign_get_submission_status", mapOf("assignid" to a.id, "userid" to uid))
                             }
                             AssignItem(a, cid, cn, s)
@@ -172,7 +174,7 @@ class AssignmentsModel {
         } catch (e: Exception) {
             error = e.message
         } finally {
-            running = false
+            if (owns) running = false
         }
         loading = false
     }
@@ -187,7 +189,7 @@ fun AssignmentsTabScreen(go: Go) {
     val uid = app.site?.userid ?: 0
     val now = System.currentTimeMillis() / 1000
 
-    LaunchedEffect(uid) { model.load(uid) }   // also refreshes after coming back from an assignment
+    SavedFirstEffect(uid) { model.load(uid) }   // saved copy first, then live; also refreshes after coming back from an assignment
 
     val dayFmt = remember { DateFormat.getDateInstance(DateFormat.FULL) }
     val groups = remember(model.items, model.filter, model.range) {
@@ -311,7 +313,7 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
             ?.editorfields?.firstOrNull()?.text
 
     suspend fun loadStatus(a: Assign) {
-        val s = tryOrNull { MoodleAPI.call<StatusResp>("mod_assign_get_submission_status", mapOf("assignid" to a.id, "userid" to uid)) }
+        val s = tryOrNullSaved { MoodleAPI.call<StatusResp>("mod_assign_get_submission_status", mapOf("assignid" to a.id, "userid" to uid)) }
         status = s
         if (!textLoaded) {
             savedText(s)?.let { text = it.plainText }
@@ -319,7 +321,7 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
         }
     }
 
-    LaunchedEffect(Unit) {
+    suspend fun loadAssign() {
         try {
             val r = MoodleAPI.call<AssignResp>("mod_assign_get_assignments", mapOf("courseids" to listOf(courseId)))
             assign = r.courses.firstOrNull()?.assignments?.firstOrNull { it.cmid == cmid }
@@ -328,6 +330,7 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
         catch (e: Exception) { error = e.message }
         loading = false
     }
+    SavedFirstEffect(Unit) { loadAssign() }
 
     // a queued change reached the site (see OfflineQueue): show the new state
     LaunchedEffect(OfflineQueue.sentTick) { if (OfflineQueue.sentTick > 0) assign?.let { loadStatus(it) } }

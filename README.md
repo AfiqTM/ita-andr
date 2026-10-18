@@ -26,7 +26,7 @@ Kotlin / Jetpack Compose port of the iOS app (`project-ita-main`). Same features
 * **Themes** (Others > Themes): Dark, Light, Terminal, Retro, Red Dead Redemption 2 with their palettes, card styles, fonts (`res/font`) and course covers. Applies instantly and is remembered.
 * **Others tab** (replaces Profile): To-Do List, Final Exam Calculator, Themes, Offline support switch, Sign out.
 * **To-Do List** with history and per-subject To-Do tab on each course; **CAMS Calculator** card on each course's Grades page.
-* **Offline support** (simplified): the last answer of read-only calls is saved and shown with an "Offline" pill when there is no connection.
+* **Offline support** (`Offline.kt`, port of iOS `Offline.swift`): every read-only call is saved. Screens open from the saved copy first (instant), then the live answer replaces it. Connection quality is timed (`OfflineQuality`): on a good connection the app waits up to 4 s for the site before showing the saved copy, 1.5 s when it has been slow, 1 s when unstable, and a pill says "Website is slow / Internet unstable / Offline, showing saved data". A late answer is still saved and every open screen swaps to it at once. A full download (course lists, alerts, assignments + submission status, quizzes + attempts, grades, every forum with its newest posts, course contents with a change check) runs about every 12 h (WorkManager + when the app opens) and from Others > Offline support > Download now; "Download on mobile data" decides whether it waits for Wi-Fi. Quizzes open a native info screen (`Quiz.kt`) that works offline; attempting one still needs the website.
 
 ## Added in the third round
 

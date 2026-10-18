@@ -197,6 +197,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
             is DriveFolderRoute -> nav.navigate(r)
             is DriveFileRoute -> nav.navigate(r)
             is OfflineRoute -> nav.navigate(r)
+            is QuizRoute -> nav.navigate(r)
             else -> Unit
         }
     }
@@ -218,6 +219,8 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         app.assignments.load(uid)
         tryOrNull { AttendanceSync.refresh(uid) }
         tryOrNull { OfflineQueue.flush() }   // changes made offline, if the phone is online now
+        // the full offline download (about every 12 h; the app keeps going after you leave the screen)
+        OfflineCache.appScope.launch { tryOrNull { OfflinePrefetch.run(uid) } }
     }
     LaunchedEffect(uid) { refreshAll() }
     val owner = LocalLifecycleOwner.current
@@ -233,7 +236,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
     LaunchedEffect(uid, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                tryOrNull { Notifier.checkIncoming(uid) }
+                tryOrNull { kotlinx.coroutines.withContext(OfflineModes.Background) { Notifier.checkIncoming(uid) } }
                 delay(60_000)
             }
         }
@@ -266,6 +269,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         }
         composable<DriveFileRoute> { e -> val r = e.toRoute<DriveFileRoute>(); DriveFileScreen(DriveRef(r.id, r.name, r.mimeType), back) }
         composable<OfflineRoute> { OfflineSupportScreen(back) }
+        composable<QuizRoute> { e -> val r = e.toRoute<QuizRoute>(); QuizScreen(r.courseId, r.cmid, r.name, r.url, back, go) }
         composable<ChatOpenRoute> { e -> val r = e.toRoute<ChatOpenRoute>(); ChatOpenScreen(r.userid, r.name, r.imageUrl, back) }
     }
 }

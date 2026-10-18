@@ -173,8 +173,8 @@ fun CoursesScreen(go: Go) {
         go(CourseRoute(c.id, c.shortname ?: c.fullname))
     }
 
-    LaunchedEffect(m.filter) { m.load() }
-    LaunchedEffect(Unit) { m.loadAll() }
+    SavedFirstEffect(m.filter) { m.load() }
+    SavedFirstEffect(Unit) { m.loadAll() }
 
     Refreshable(onRefresh = { m.load(); m.loadAll() }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -411,6 +411,7 @@ fun AlertsScreen(go: Go) {
         if (app.site?.userid == null) { loading = false; return }
         try {
             items = MoodleAPI.call<NotifResp>("message_popup_get_popup_notifications", mapOf("useridto" to uid)).notifications
+            loading = false
             badge.refresh(uid)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = e.message }
@@ -431,7 +432,7 @@ fun AlertsScreen(go: Go) {
         tryOrNull { MoodleAPI.raw("core_message_mark_all_notifications_as_read", mapOf("useridto" to uid)) }
     }
 
-    LaunchedEffect(uid) { load() }
+    SavedFirstEffect(uid) { load() }
 
     Column(Modifier.fillMaxSize()) {
         TabTitle("Notifications") {

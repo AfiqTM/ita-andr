@@ -25,4 +25,5 @@ typealias Go = (Any) -> Unit
 @Serializable object DriveRoute
 @Serializable data class DriveFolderRoute(val id: String, val name: String)
 @Serializable data class DriveFileRoute(val id: String, val name: String, val mimeType: String)
+@Serializable data class QuizRoute(val courseId: Int, val cmid: Int, val name: String, val url: String)
 @Serializable object OfflineRoute
