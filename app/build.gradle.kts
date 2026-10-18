@@ -14,7 +14,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 5
-        versionName = "1.01"
+        versionName = "1.3.01"
     }
 
     // Google Drive sign-in checks the app's signing-key SHA-1. The debug key GitHub Actions generates changes on every
