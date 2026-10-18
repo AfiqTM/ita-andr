@@ -178,7 +178,7 @@ fun CoursesScreen(go: Go) {
 
     Refreshable(onRefresh = { m.load(); m.loadAll() }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+            Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             item {
@@ -442,7 +442,7 @@ fun AlertsScreen(go: Go) {
                 modifier = Modifier.clickable { scope.launch { markAllRead() } }.padding(8.dp))
         }
         Refreshable(onRefresh = { load() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 error?.let { e -> item { T(e, Theme.muted, 13) } }
                 items(items, key = { it.id }) { n ->
                     val r = isRead(n)

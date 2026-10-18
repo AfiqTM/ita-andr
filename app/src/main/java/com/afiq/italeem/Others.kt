@@ -50,7 +50,7 @@ fun OthersScreen(go: Go) {
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), Alignment.Center) { ScreenTitle("Others") }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 16.dp + LocalTabBarInset.current),
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(Modifier.fillMaxWidth().glowCard()) {
                 OtherRow(Icons.Outlined.AccountCircle, "My Profile", app.site?.fullname ?: "Your details") {

@@ -289,13 +289,33 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
     }
 }
 
+/** Space the floating tab bar covers at the bottom; scrolling lists add it as bottom padding so their last row can be reached. */
+val LocalTabBarInset = compositionLocalOf { 0.dp }
+
 @Composable
 private fun MainTabs(go: Go) {
     val app = LocalApp.current
     var tab by rememberSaveable { mutableStateOf(Tab.COURSES) }
-    Scaffold(
-        containerColor = Theme.bg,
-        bottomBar = {
+    val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val inset = 78.dp + navBottom   // 6 + 54 + 8 (bar) + 10 (gap) + system navigation bar
+    // The pages fill the whole screen and scroll BEHIND the floating bar (like on iOS), instead of stopping above a black strip.
+    Box(Modifier.fillMaxSize().background(Theme.bg)) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+            CompositionLocalProvider(LocalTabBarInset provides inset) {
+                // the website has its own toolbar at the bottom, so it stays above the bar
+                Box(Modifier.fillMaxSize().then(if (tab == Tab.WEBSITE) Modifier.padding(bottom = inset) else Modifier)) {
+                    when (tab) {
+                        Tab.COURSES -> CoursesScreen(go)   // Red Dead: titles in Rocks, running text in Zilla (like iOS)
+                        Tab.ASSIGNMENTS -> AssignmentsTabScreen(go)
+                        Tab.ALERTS -> AlertsScreen(go)
+                        Tab.WEBSITE -> SiteBrowserScreen(app.browser)
+                        Tab.OTHERS -> OthersScreen(go)
+                    }
+                }
+            }
+            OfflineBanner(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
+        }
+        Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
             RdrFontScope(RdrFont.ROCKS) {
                 FloatingTabBar(
                     selected = tab,
@@ -309,17 +329,6 @@ private fun MainTabs(go: Go) {
                     onSelect = { tab = it }
                 )
             }
-        }
-    ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            when (tab) {
-                Tab.COURSES -> CoursesScreen(go)   // Red Dead: titles in Rocks, running text in Zilla (like iOS)
-                Tab.ASSIGNMENTS -> AssignmentsTabScreen(go)
-                Tab.ALERTS -> AlertsScreen(go)
-                Tab.WEBSITE -> SiteBrowserScreen(app.browser)
-                Tab.OTHERS -> OthersScreen(go)
-            }
-            OfflineBanner(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
         }
     }
 }
