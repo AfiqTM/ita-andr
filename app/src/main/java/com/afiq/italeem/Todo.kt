@@ -175,6 +175,7 @@ fun TodoList(courseId: Int?, adding: Boolean = false, onAddClosed: () -> Unit = 
     var tab by remember { mutableStateOf(TodoTab.TODO) }
     var editing by remember { mutableStateOf<TodoItem?>(null) }
     var showAdd by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<TodoItem?>(null) }     // detail dialog (inside a course)
     val now = System.currentTimeMillis() / 1000
     val all = TodoStore.items.filter { it.deleted != true && (courseId == null || it.courseId == courseId) }
     val todo = all.filter { it.completedAt == null }.sortedBy { it.due }
@@ -202,7 +203,7 @@ fun TodoList(courseId: Int?, adding: Boolean = false, onAddClosed: () -> Unit = 
         items(shown, key = { it.id }) { i ->
             val kind = TodoKind.of(i.kind)
             val overdue = i.completedAt == null && i.due < now
-            Row(Modifier.fillMaxWidth().glowCard().clickable { editing = i }.padding(14.dp),
+            Row(Modifier.fillMaxWidth().glowCard().clickable { if (courseId != null) viewing = i else editing = i }.padding(14.dp),
                 verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(if (i.completedAt != null) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, "Done",
                     tint = if (i.completedAt != null) Theme.accent else Theme.muted,
@@ -223,6 +224,36 @@ fun TodoList(courseId: Int?, adding: Boolean = false, onAddClosed: () -> Unit = 
     if (adding || showAdd) {
         TodoEditor(null, courseId, onSave = { TodoStore.add(it) }, onDelete = null,
             onDismiss = { showAdd = false; onAddClosed() })
+    }
+    // tapping an item inside a course: full description, mark as done, edit
+    viewing?.let { v ->
+        val cur = TodoStore.items.firstOrNull { it.id == v.id && it.deleted != true } ?: v
+        val kind = TodoKind.of(cur.kind)
+        val overdue = cur.completedAt == null && cur.due < now
+        AlertDialog(
+            onDismissRequest = { viewing = null }, containerColor = Theme.surface2,
+            title = { T(cur.title, Theme.txt, 18, FontWeight.SemiBold) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(kind.icon, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
+                        T(kind.title, Theme.accent, 13)
+                    }
+                    T("${kind.dueLabel} ${fmt(cur.due, time = false)}", if (overdue) Tone.red else Theme.muted, 13)
+                    cur.notes?.takeIf { it.isNotBlank() }?.let { T(it, Theme.txt, 15) }
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton({ editing = cur; viewing = null }) { Text("Edit", color = Theme.accent) }
+                    TextButton({ TodoStore.toggle(cur); viewing = null }) {
+                        Text(if (cur.completedAt == null) "Mark as done" else "Mark as not done", color = Theme.accent,
+                            fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            },
+            dismissButton = { TextButton({ viewing = null }) { Text("Close", color = Theme.muted) } }
+        )
     }
     editing?.let { e ->
         TodoEditor(e, courseId, onSave = { TodoStore.update(it) }, onDelete = { TodoStore.delete(e) },

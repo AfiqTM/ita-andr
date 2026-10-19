@@ -39,7 +39,8 @@ data class CamsGroup(
     val entries: List<CamsEntry> = listOf(CamsEntry())
 ) {
     val title: String get() = if (kind == "Others") customName.trim().ifEmpty { "Others" } else kind
-    val weightValue: Double? get() = camsNumber(weight)
+    /** Left empty it counts as 10 (the grey "10" shown in the Weight box), like an empty "out of" counts as 20 */
+    val weightValue: Double? get() = if (weight.isBlank()) 10.0 else camsNumber(weight)
 
     /** Average of the filled-in entries as a percentage (each entry counts equally). */
     val percent: Double?
@@ -60,7 +61,7 @@ data class CamsGroup(
                     (it.outOf.isNotEmpty() && (camsNumber(it.outOf) ?: 0.0) <= 0)
             }
             if (bad) return "Check the boxes: marks and \"out of\" need to be numbers (out of must be above 0)."
-            if (weightValue == null) return "Set this one's weight % (top right) so it counts in the total."
+            if (weightValue == null) return "Weight % (top right) needs to be a number."
             return null
         }
 

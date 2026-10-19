@@ -31,7 +31,7 @@ class IncomingCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
     }
 }
 
-/** Every ~12 h: the full offline download (courses, assignments, quizzes, forums, grades ...). See OfflinePrefetch. */
+/** Every ~3 days: the full offline download (courses, assignments, quizzes, forums, grades ...). See OfflinePrefetch. */
 class OfflineDataWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val uid = Prefs.loadSite()?.userid ?: return Result.success()
@@ -64,13 +64,13 @@ object SyncScheduler {
         scheduleData(ctx)
     }
 
-    /** The 12-hour offline download: any connection when "Download on mobile data" is on, otherwise Wi-Fi only.
+    /** The 3-day offline download: any connection when "Download on mobile data" is on, otherwise Wi-Fi only.
      *  Call again after the setting changes. */
     fun scheduleData(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
         if (!OfflineCache.enabled) { wm.cancelUniqueWork(DATA); return }
         val net = if (OfflineCache.mobileData) NetworkType.CONNECTED else NetworkType.UNMETERED
-        val req = PeriodicWorkRequestBuilder<OfflineDataWorker>(12, TimeUnit.HOURS)
+        val req = PeriodicWorkRequestBuilder<OfflineDataWorker>(3, TimeUnit.DAYS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(net).build())
             .build()
         wm.enqueueUniquePeriodicWork(DATA, ExistingPeriodicWorkPolicy.UPDATE, req)

@@ -87,7 +87,7 @@ fun OthersScreen(go: Go) {
                                 OfflineCache.clear()   // downloaded course files are separate and stay
                                 SyncScheduler.cancelData(Prefs.appContext)
                             } else {
-                                // switched on: download everything now, then about every 12 hours
+                                // switched on: download everything now, then about every 3 days
                                 SyncScheduler.scheduleData(Prefs.appContext)
                                 val uid = app.site?.userid ?: 0
                                 OfflineCache.appScope.launch { tryOrNull { OfflinePrefetch.run(uid, force = true) } }
@@ -310,13 +310,14 @@ fun ThemesScreen(onBack: () -> Unit) {
     }
 }
 
-/** The theme's name in that theme's own lettering, whatever theme is active right now (iOS ThemeCard.nameFont) */
+/** The theme's name in that theme's own lettering, whatever theme is active right now (iOS ThemeCard.nameFont).
+ *  Sizes give every theme the same capital height (about 14 sp): system 20, pixel 16 (2 px pixels), Rocks 17 x 1.1. */
 @Composable
 private fun ThemeName(t: AppTheme, modifier: Modifier) {
     when (t) {
         AppTheme.TERMINAL -> Text(t.title, color = Theme.txt, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, modifier = modifier)
-        AppTheme.RETRO -> Text(t.title, color = Theme.txt, fontFamily = PixelFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = modifier)
-        AppTheme.RED_DEAD -> Text(t.title, color = Theme.txt, fontFamily = RocksFamily, fontSize = (22 * 1.1f).sp, letterSpacing = 0.9.sp, modifier = modifier)
+        AppTheme.RETRO -> Text(t.title, color = Theme.txt, fontFamily = PixelFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = modifier)
+        AppTheme.RED_DEAD -> Text(t.title, color = Theme.txt, fontFamily = RocksFamily, fontSize = (17 * 1.1f).sp, letterSpacing = 0.9.sp, modifier = modifier)
         else -> Text(t.title, color = Theme.txt, fontFamily = SfDisplayFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, modifier = modifier)
     }
 }
@@ -346,7 +347,11 @@ private fun ThemeCard(t: AppTheme, selected: Boolean, onPick: () -> Unit) {
                     AppTheme.RETRO -> "ITA'LEEM  1UP"
                     AppTheme.RED_DEAD -> "WANTED"
                     else -> "My courses"
-                }, color = hex(p.txt), fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp),
+                }, color = hex(p.txt), fontSize = when (t) {          // same capital height in every theme
+                        AppTheme.RETRO -> 12.sp
+                        AppTheme.RED_DEAD -> 13.sp
+                        else -> 14.sp
+                    },
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = headingFamily(t))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

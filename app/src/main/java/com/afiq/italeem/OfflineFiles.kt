@@ -39,7 +39,7 @@ import java.util.concurrent.TimeUnit
 // their own folder, so turning the data copy off never deletes them, and deleting them never touches the data.
 //
 //   Download course files (off by default, inside Offline support)
-//     - about every 12 hours (WorkManager) every file up to the size limit (10 MB, or 25 / 50 MB) of every
+//     - about every 3 days (WorkManager) every file up to the size limit (10 MB, or 25 / 50 MB) of every
 //       course is saved; Wi-Fi only unless "Files on mobile data" is on
 //     - a file is downloaded once; it is fetched again only when its last-modified time changes
 //     - videos and external links are never included
@@ -346,7 +346,7 @@ object OfflineFileStore {
 
     @Volatile private var syncingAll = false
 
-    /** Every course's files, right now (switch turned on, mobile data allowed, limit raised, or the 12-hour job) */
+    /** Every course's files, right now (switch turned on, mobile data allowed, limit raised, or the 3-day job) */
     suspend fun syncAll() {
         if (!OfflineCache.enabled || !OfflineFileSettings.enabled || !OfflineFileSettings.canDownload || syncingAll) return
         if (MoodleAPI.token.isEmpty()) return
@@ -372,12 +372,12 @@ object OfflineFileStore {
 
     const val WORK = "offline-files-sync"
 
-    /** The ~12-hour download: on Wi-Fi, or on any connection when files may use mobile data */
+    /** The ~3-day download: on Wi-Fi, or on any connection when files may use mobile data */
     fun scheduleWork(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
         if (!OfflineFileSettings.enabled || !OfflineCache.enabled) { wm.cancelUniqueWork(WORK); return }
         val net = if (OfflineFileSettings.mobile) NetworkType.CONNECTED else NetworkType.UNMETERED
-        val req = PeriodicWorkRequestBuilder<FileSyncWorker>(12, TimeUnit.HOURS)
+        val req = PeriodicWorkRequestBuilder<FileSyncWorker>(3, TimeUnit.DAYS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(net).build())
             .build()
         wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, req)

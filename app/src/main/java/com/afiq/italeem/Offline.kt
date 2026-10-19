@@ -289,12 +289,12 @@ fun SavedFirstEffect(key: Any?, load: suspend () -> Unit) {
 // MARK: - Background download
 //
 // What is downloaded, and when (nothing is fetched twice for the same reason):
-//   One download about every 12 hours (random 10-14 h when the app is open, plus a 12-hour WorkManager job).
+//   One download about every 3 days (random 2.5-3.5 days when the app is open, plus a 3-day WorkManager job).
 //   course lists, notifications, assignments (+ every submission status), quizzes (+ your attempts), grades,
 //   every forum of every course (announcements first) with its newest posts ... downloaded
 //   course contents ..... a cheap "did anything change?" check first (core_course_get_updates_since); the full
 //                         contents are only downloaded when it says yes. If the site doesn't support that check they
-//                         are downloaded when older than 6 h. A copy older than 3 days is replaced either way.
+//                         are downloaded when older than 2 days. A copy older than 7 days is replaced either way.
 
 object OfflinePrefetch {
     @Volatile private var running = false
@@ -307,10 +307,10 @@ object OfflinePrefetch {
 
     private const val NEXT = "offline.nextDownload"
     private const val H = 3_600_000L
-    private const val LIST_MAX_AGE = 11 * H
+    private const val LIST_MAX_AGE = 58 * H
     private const val FRESH_AGE = 10 * 60_000L
-    private const val NO_CHECK_AGE = 6 * H
-    private const val SAFETY_AGE = 3 * 24 * H
+    private const val NO_CHECK_AGE = 48 * H
+    private const val SAFETY_AGE = 7 * 24 * H
 
     @Volatile private var updatesSupported = true
 
@@ -319,7 +319,7 @@ object OfflinePrefetch {
 
     private fun due() = System.currentTimeMillis() >= Prefs.plain.getLong(NEXT, 0L)
     private fun scheduleNext() {
-        val gap = 10 * H + (Math.random() * 4 * H).toLong()
+        val gap = 60 * H + (Math.random() * 24 * H).toLong()
         Prefs.plain.edit().putLong(NEXT, System.currentTimeMillis() + gap).apply()
     }
 
@@ -337,7 +337,7 @@ object OfflinePrefetch {
         try { MoodleAPI.raw(fn, p) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
     }
 
-    /** Course list: the saved copy while it is younger than 11 hours, otherwise downloaded again */
+    /** Course list: the saved copy while it is younger than 58 hours, otherwise downloaded again */
     private suspend fun courses(cls: String): CourseList? {
         val fn = "core_course_get_enrolled_courses_by_timeline_classification"
         val p = mapOf<String, Any?>("classification" to cls, "limit" to 0, "offset" to 0, "sort" to "fullname")

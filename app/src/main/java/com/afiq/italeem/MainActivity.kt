@@ -222,7 +222,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         app.assignments.load(uid)
         tryOrNull { AttendanceSync.refresh(uid) }
         tryOrNull { OfflineQueue.flush() }   // changes made offline, if the phone is online now
-        // the full offline download (about every 12 h; the app keeps going after you leave the screen)
+        // the full offline download (about every 3 days; the app keeps going after you leave the screen)
         OfflineCache.appScope.launch { tryOrNull { OfflinePrefetch.run(uid) } }
     }
     LaunchedEffect(uid) { refreshAll() }
