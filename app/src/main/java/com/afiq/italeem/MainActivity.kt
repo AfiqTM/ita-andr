@@ -135,9 +135,9 @@ private enum class Tab(val label: String) {
 @Composable
 private fun TabGlyph(tab: Tab, tint: Color, label: String) {
     when (tab) {
-        Tab.ALERTS -> Icon(Icons.Filled.Notifications, label, tint = tint, modifier = Modifier.size(28.dp))
-        Tab.WEBSITE -> Icon(Icons.Filled.Public, label, tint = tint, modifier = Modifier.size(28.dp))
-        else -> Canvas(Modifier.size(25.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        Tab.ALERTS -> Icon(Icons.Filled.Notifications, label, tint = tint, modifier = Modifier.size(26.dp))
+        Tab.WEBSITE -> Icon(Icons.Filled.Public, label, tint = tint, modifier = Modifier.size(26.dp))
+        else -> Canvas(Modifier.size(24.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             val u = size.width / 24f
             when (tab) {
                 Tab.COURSES -> {
@@ -296,6 +296,9 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
     }
 }
 
+/** Height of one tab slot / the selected pill. Taller than before so the icon and label sit clear of the pill's top and bottom edge (iOS pill is ~62dp). */
+private val TabHeight = 60.dp
+
 /** Space the floating tab bar covers at the bottom; scrolling lists add it as bottom padding so their last row can be reached. */
 val LocalTabBarInset = compositionLocalOf { 0.dp }
 
@@ -304,7 +307,7 @@ private fun MainTabs(go: Go) {
     val app = LocalApp.current
     var tab by rememberSaveable { mutableStateOf(Tab.COURSES) }
     val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    val inset = 78.dp + navBottom   // 6 + 54 + 8 (bar) + 10 (gap) + system navigation bar
+    val inset = 84.dp + navBottom   // 6 + 60 (tab) + 8 (bar) + 10 (gap) + system navigation bar
     // The pages fill the whole screen and scroll BEHIND the floating bar (like on iOS), instead of stopping above a black strip.
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
@@ -373,14 +376,14 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
                 slot * tabs.indexOf(selected),
                 androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 450f), label = "pill"
             )
-            Box(Modifier.offset(x = pillX).width(slot).height(54.dp).padding(horizontal = 2.dp).clip(tabShape).background(inset))
+            Box(Modifier.offset(x = pillX).width(slot).height(TabHeight).padding(horizontal = 2.dp).clip(tabShape).background(inset))
             Row(Modifier.fillMaxWidth()) {
                 for (t in tabs) {
                     val on = t == selected
                     val n = badge(t)
                     val tint = if (on) Theme.accent else Theme.txt
                     Column(
-                        Modifier.weight(1f).height(54.dp)
+                        Modifier.weight(1f).height(TabHeight)
                             .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onSelect(t) },
                         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -388,7 +391,7 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
                         BadgedBox(badge = {
                             if (n > 0) Badge(containerColor = Theme.accent, contentColor = Theme.onAccent) { Text(n.toString()) }
                         }) { TabGlyph(t, tint, t.label) }
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(3.dp))
                         TabLabel(t.label, tint, if (on) FontWeight.SemiBold else FontWeight.Medium, labelSize)
                     }
                 }
@@ -401,8 +404,8 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
 @Composable
 private fun TabLabel(text: String, color: Color, weight: FontWeight, size: Int) {
     T(text, color, size, weight, maxLines = 1, clip = true,
-        // 8 dp each side: a long word shrinks to fit inside the pill with room to spare instead of touching its edges
-        modifier = Modifier.padding(horizontal = 8.dp).layout { m, c ->
+        // 10 dp each side (8 dp clear of the selected pill): a long word shrinks to fit with room to spare instead of touching its edges
+        modifier = Modifier.padding(horizontal = 10.dp).layout { m, c ->
             val p = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
             val k = if (p.width > c.maxWidth && p.width > 0) c.maxWidth.toFloat() / p.width else 1f
             layout(Math.round(p.width * k), Math.round(p.height * k)) {

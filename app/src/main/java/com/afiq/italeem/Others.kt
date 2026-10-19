@@ -2,7 +2,24 @@
 
 package com.afiq.italeem
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -50,21 +67,21 @@ fun OthersScreen(go: Go) {
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), Alignment.Center) { ScreenTitle("Others") }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 16.dp + LocalTabBarInset.current),
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 28.dp, end = 24.dp, bottom = 16.dp + LocalTabBarInset.current),
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(Modifier.fillMaxWidth().glowCard()) {
-                OtherRow(Icons.Outlined.AccountCircle, "My Profile", app.site?.fullname ?: "Your details") {
+                OtherRow({ OtherIcon(Icons.Outlined.AccountCircle) }, "My Profile", app.site?.fullname ?: "Your details") {
                     go(UserProfileRoute(app.site?.userid ?: 0, 0, app.site?.fullname ?: "My Profile", app.site?.userpictureurl))
                 }
-                OtherRow(Icons.Outlined.Checklist, "To-Do List", if (pending == 0) "Nothing to do" else "$pending to do", badge = pending) { go(TodoRoute) }
-                OtherRow(Icons.Outlined.Calculate, "Final Exam Calculator", "Marks needed in the final exam") { go(CalcRoute) }
-                OtherRow(Icons.Outlined.Storage, "My Drive", DriveAuth.email ?: "Browse your Google Drive") { go(DriveRoute) }
-                OtherRow(Icons.Outlined.Palette, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
-                OtherRow(Icons.Outlined.CloudDownload, "Offline support",
+                OtherRow({ OtherIcon(Icons.Outlined.Checklist) }, "To-Do List", if (pending == 0) "Nothing to do" else "$pending to do", badge = pending) { go(TodoRoute) }
+                OtherRow({ FxGlyph() }, "Final Exam Calculator", "Marks needed in the final exam") { go(CalcRoute) }
+                OtherRow({ DriveGlyph() }, "My Drive", DriveAuth.email ?: "Browse your Google Drive") { go(DriveRoute) }
+                OtherRow({ OtherIcon(Icons.Outlined.Palette) }, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
+                OtherRow({ OtherIcon(Icons.Outlined.CloudDownload) }, "Offline support",
                     if (!offline) "Off \u00B7 nothing is saved"
                     else "Opens saved data with no internet" + (if (size.isEmpty()) "" else " \u00B7 $size"),
                     middle = {
-                        Switch(offline, {
+                        IosToggle(offline) {
                             offline = it; OfflineCache.enabled = it
                             if (!it) {
                                 OfflineCache.clear()   // downloaded course files are separate and stay
@@ -75,8 +92,7 @@ fun OthersScreen(go: Go) {
                                 val uid = app.site?.userid ?: 0
                                 OfflineCache.appScope.launch { tryOrNull { OfflinePrefetch.run(uid, force = true) } }
                             }
-                        }, colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent, checkedThumbColor = Theme.onAccent,
-                            uncheckedTrackColor = Theme.surface2, uncheckedThumbColor = Theme.muted))
+                        }
                     }) { go(OfflineRoute) }
                 SyncStatusRow()
             }
@@ -86,25 +102,78 @@ fun OthersScreen(go: Go) {
     }
 }
 
-/** One row of the Others list: icon, title + subtitle, optional count badge, optional control, chevron. */
+/** One row of the Others list (iOS layout): icon, title + subtitle, optional count badge / control, thin chevron. The whole row is tappable. */
 @Composable
 private fun OtherRow(
-    icon: ImageVector, title: String, subtitle: String, badge: Int = 0,
+    icon: @Composable () -> Unit, title: String, subtitle: String, badge: Int = 0,
     middle: (@Composable () -> Unit)? = null, onClick: () -> Unit
 ) {
-    Row(Modifier.fillMaxWidth().bottomLine().padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(icon, null, tint = Theme.accent, modifier = Modifier.size(26.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                T(title, Theme.txt, 17, FontWeight.SemiBold)
-                T(subtitle, Theme.muted, 13, maxLines = 2)
-            }
-            if (badge > 0 && middle == null) Text(badge.toString(), color = Theme.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(CircleShape).background(Theme.accent).padding(horizontal = 10.dp, vertical = 3.dp))
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).bottomLine().padding(start = 16.dp, end = 14.dp, top = 13.5.dp, bottom = 13.5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(24.dp), Alignment.Center) { icon() }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            T(title, Theme.txt, 17, FontWeight.SemiBold)
+            T(subtitle, Theme.muted, 13, maxLines = 2)
+        }
+        if (badge > 0 && middle == null) Box(Modifier.defaultMinSize(minWidth = 24.dp, minHeight = 22.dp).clip(CircleShape).background(Theme.accent).padding(horizontal = 7.dp),
+            Alignment.Center) {
+            Text(badge.toString(), color = Theme.onAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
         middle?.invoke()
-        IconButton(onClick) { Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted) }
+        ThinChevron()
+    }
+}
+
+@Composable
+private fun OtherIcon(icon: ImageVector) = Icon(icon, null, tint = Theme.accent, modifier = Modifier.size(22.dp))
+
+/** The iOS "ƒ(x)" symbol used by the Final Exam Calculator row */
+@Composable
+private fun FxGlyph() {
+    Text(buildAnnotatedString {
+        withStyle(SpanStyle(fontStyle = FontStyle.Italic, fontFamily = FontFamily.Serif)) { append("\u0192") }
+        append("(x)")
+    }, color = Theme.accent, fontSize = 15.sp, maxLines = 1, softWrap = false, modifier = Modifier.wrapContentSize(unbounded = true))
+}
+
+/** Flat external drive (iOS "externaldrive"): lid, body, a line and a dot */
+@Composable
+private fun DriveGlyph() {
+    val col = Theme.accent
+    Canvas(Modifier.size(22.dp)) {
+        val u = size.width / 24f
+        val st = Stroke(1.6f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val lid = Path().apply {
+            moveTo(3.2f * u, 12.5f * u); lineTo(5.6f * u, 5.8f * u); quadraticBezierTo(6f * u, 4.8f * u, 7.2f * u, 4.8f * u)
+            lineTo(16.8f * u, 4.8f * u); quadraticBezierTo(18f * u, 4.8f * u, 18.4f * u, 5.8f * u); lineTo(20.8f * u, 12.5f * u)
+        }
+        drawPath(lid, col, style = st)
+        drawRoundRect(col, Offset(2.4f * u, 12.5f * u), Size(19.2f * u, 7.2f * u), CornerRadius(3f * u), style = st)
+        drawCircle(col, 0.9f * u, Offset(17.2f * u, 16.1f * u))
+        drawLine(col, Offset(6f * u, 16.1f * u), Offset(11f * u, 16.1f * u), 1.6f * u, StrokeCap.Round)
+    }
+}
+
+/** Small thin chevron at the far right of a row (the old 48dp icon button pushed it far from the card edge) */
+@Composable
+private fun ThinChevron() {
+    val col = Theme.muted
+    Canvas(Modifier.size(width = 7.dp, height = 12.dp)) {
+        val p = Path().apply {
+            moveTo(size.width * 0.15f, size.height * 0.05f); lineTo(size.width * 0.85f, size.height * 0.5f); lineTo(size.width * 0.15f, size.height * 0.95f)
+        }
+        drawPath(p, col, style = Stroke(1.7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** iOS-style switch: wide track in the accent colour, white pill thumb (the thumb stays white when on) */
+@Composable
+private fun IosToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val trackW = 63.dp; val thumbW = 37.dp
+    val x by animateDpAsState(if (checked) trackW - thumbW - 2.dp else 2.dp, spring(dampingRatio = 0.8f, stiffness = 500f), label = "toggle")
+    Box(Modifier.size(trackW, 28.dp).clip(CircleShape).background(if (checked) Theme.accent else Theme.surface2)
+        .toggleable(checked, remember { MutableInteractionSource() }, null, role = Role.Switch, onValueChange = onChange)) {
+        Box(Modifier.offset(x = x).align(Alignment.CenterStart).size(thumbW, 24.dp).clip(CircleShape).background(Color.White))
     }
 }
 
@@ -121,9 +190,9 @@ private fun SyncStatusRow() {
         st is SyncState.Failed -> st.message
         else -> ""
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Icon(Icons.Outlined.Sync, null, tint = Theme.accent, modifier = Modifier.size(26.dp))
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 11.dp, top = 13.5.dp, bottom = 13.5.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(24.dp), Alignment.Center) { OtherIcon(Icons.Outlined.Sync) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             T("Sync with website", Theme.txt, 17, FontWeight.SemiBold)
             T(text, Theme.muted, 13, maxLines = 2)
