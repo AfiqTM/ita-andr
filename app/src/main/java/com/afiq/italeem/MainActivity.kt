@@ -296,8 +296,8 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
     }
 }
 
-/** Height of one tab slot / the selected pill. Taller than before so the icon and label sit clear of the pill's top and bottom edge (iOS pill is ~62dp). */
-private val TabHeight = 60.dp
+/** Height of one tab slot / the selected pill. Taller than before so the icon and label sit clear of the pill's top and bottom edge (54 was too cramped, 60 looked too fat). */
+private val TabHeight = 56.dp
 
 /** Space the floating tab bar covers at the bottom; scrolling lists add it as bottom padding so their last row can be reached. */
 val LocalTabBarInset = compositionLocalOf { 0.dp }
@@ -307,7 +307,7 @@ private fun MainTabs(go: Go) {
     val app = LocalApp.current
     var tab by rememberSaveable { mutableStateOf(Tab.COURSES) }
     val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    val inset = 84.dp + navBottom   // 6 + 60 (tab) + 8 (bar) + 10 (gap) + system navigation bar
+    val inset = 78.dp + navBottom   // 6 + 56 (tab) + 6 (bar) + 10 (gap) + system navigation bar
     // The pages fill the whole screen and scroll BEHIND the floating bar (like on iOS), instead of stopping above a black strip.
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
@@ -367,7 +367,7 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
                 .clip(shape)
                 .background(barBg)
                 .border(1.dp, Theme.line, shape)
-                .padding(4.dp)
+                .padding(3.dp)
         ) {
             // One selected pill behind the tabs that slides to the tapped tab (iOS). It is the same size as a tab slot, inset
             // 2 dp on each side so neighbouring tabs never touch it, and 4 dp (the bar's padding) from the bar's top and bottom.

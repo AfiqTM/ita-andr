@@ -551,8 +551,9 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
 
 @Composable
 private fun InfoRow(k: String, v: String) {
-    Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), verticalAlignment = Alignment.Top) {
-        T(k, Theme.muted, modifier = Modifier.width(130.dp))
+    // Red Dead's Zilla Slab is wider than the other fonts: a wider label column plus a gap keeps "Submission status" off the value
+    Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        T(k, Theme.muted, modifier = Modifier.width(148.dp))
         T(v, Theme.txt, modifier = Modifier.weight(1f))
     }
 }
