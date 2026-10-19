@@ -5,6 +5,8 @@ package com.afiq.italeem
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.text.format.Formatter
 import android.webkit.MimeTypeMap
 import androidx.activity.result.IntentSenderRequest
@@ -59,6 +61,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -143,11 +146,31 @@ object DriveAuth {
         } catch (e: Exception) { error = signInMessage(e); busy = false }
     }
 
-    /** The consent screen was closed without an answer */
-    fun consentCancelled() { busy = false }
+    /** The consent screen was closed without an answer (back button, or Google rejected the app: wrong SHA-1 / not a test user) */
+    fun consentCancelled(ctx: Context) {
+        busy = false
+        error = "Google closed the sign-in without finishing. If you didn't cancel it, the Android OAuth client doesn't match this build " +
+            "or your account isn't a test user.\n\n" + fingerprintHint(ctx)
+    }
 
-    private fun signInMessage(e: Throwable) =
-        if (e is ApiException) "Google sign-in failed (${e.statusCode}). Check the Android OAuth client: package name, SHA-1 and that your account is a test user."
+    /** SHA-1 of the key this APK is really signed with: this is the value the Android OAuth client must contain */
+    fun signingSha1(ctx: Context): String? = tryOrNull {
+        val pm = ctx.packageManager
+        val sigs = if (Build.VERSION.SDK_INT >= 28) {
+            val info = pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo!!
+            if (info.hasMultipleSigners()) info.apkContentsSigners else info.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNATURES).signatures!!
+        }
+        MessageDigest.getInstance("SHA-1").digest(sigs.first().toByteArray()).joinToString(":") { "%02X".format(it) }
+    }
+
+    private fun fingerprintHint(ctx: Context) =
+        "Package: ${ctx.packageName}\nThis build's SHA-1: ${signingSha1(ctx) ?: "unknown"}"
+
+    private fun signInMessage(e: Throwable, ctx: Context = Prefs.appContext) =
+        if (e is ApiException) "Google sign-in failed (${e.statusCode}). Check the Android OAuth client: package name, SHA-1 and that your account is a test user.\n\n" + fingerprintHint(ctx)
         else friendlyError(e)
 
     private fun finish(r: AuthorizationResult) {
