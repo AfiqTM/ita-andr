@@ -11,6 +11,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +42,7 @@ import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
@@ -48,31 +51,40 @@ enum class CourseTab(val label: String) { COURSE("Course"), PARTICIPANTS("Partic
 
 @Composable
 fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go) {
-    var picked by remember { mutableStateOf(CourseTab.COURSE) }
     // My Drive / To-Do only appear when something is saved for this subject (same as the iOS app)
     val driveCount = DriveLibrary.files(courseId).size
     val todoCount = TodoStore.visible().count { it.completedAt == null && it.courseId == courseId }
     val tabs = CourseTab.values().filter { (it != CourseTab.DRIVE || driveCount > 0) && (it != CourseTab.TODO || todoCount > 0) }
-    val tab = if (picked in tabs) picked else CourseTab.COURSE
+    // Swipe sideways to go to the next / previous tab (Course > Participants > Grades ...); tapping a label slides there too
+    val pager = rememberPagerState(pageCount = { tabs.size })
+    val scope = rememberCoroutineScope()
+    val headScroll = rememberScrollState()
+    val current = pager.currentPage.coerceIn(0, tabs.lastIndex)
+    // keep the selected label in view when the tab row is wider than the screen
+    LaunchedEffect(pager.targetPage, tabs.size) {
+        if (tabs.size > 1) headScroll.animateScrollTo(headScroll.maxValue * pager.targetPage.coerceIn(0, tabs.lastIndex) / tabs.lastIndex)
+    }
     DetailScaffold(title.replace("_", " "), onBack) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            Row(Modifier.horizontalScroll(headScroll).padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
-                for (t in tabs) {
-                    Row(Modifier.clickable { picked = t }, verticalAlignment = Alignment.CenterVertically,
+                tabs.forEachIndexed { i, t ->
+                    Row(Modifier.clickable { scope.launch { pager.animateScrollToPage(i) } }, verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        T(t.label, if (tab == t) Theme.accent else Theme.muted, 17,
-                            if (tab == t) FontWeight.SemiBold else FontWeight.Normal, heading = true)
+                        T(t.label, if (current == i) Theme.accent else Theme.muted, 17,
+                            if (current == i) FontWeight.SemiBold else FontWeight.Normal, heading = true)
                         if (t == CourseTab.TODO) CountBadge(todoCount)
                     }
                 }
             }
-            when (tab) {
-                CourseTab.COURSE -> CourseContent(courseId, go)
-                CourseTab.PARTICIPANTS -> Participants(courseId, go)
-                CourseTab.DRIVE -> CourseDriveTab(courseId, go)
-                CourseTab.GRADES -> Grades(courseId)
-                CourseTab.TODO -> TodoList(courseId)
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { tabs.getOrNull(it)?.name ?: it.toString() }) { i ->
+                when (tabs.getOrNull(i) ?: CourseTab.COURSE) {
+                    CourseTab.COURSE -> CourseContent(courseId, go)
+                    CourseTab.PARTICIPANTS -> Participants(courseId, go)
+                    CourseTab.DRIVE -> CourseDriveTab(courseId, go)
+                    CourseTab.GRADES -> Grades(courseId)
+                    CourseTab.TODO -> TodoList(courseId)
+                }
             }
         }
     }
@@ -144,6 +156,7 @@ private fun ModuleRow(courseId: Int, m: Module, go: Go) {
     Row(
         Modifier.fillMaxWidth().combinedClickable(onLongClick = if (resFile != null) ({ menu = true }) else null, onClick = {
             when (m.modname) {
+                "page" -> go(PageRoute(courseId, m.id, m.name))
                 "forum" -> go(ForumRoute(m.instance ?: 0, m.name))
                 "assign" -> go(AssignmentRoute(courseId, m.id, m.name, m.url ?: ""))
                 "quiz" -> go(QuizRoute(courseId, m.id, m.name, m.url ?: ""))

@@ -129,7 +129,7 @@ object MoodleAPI {
 
     // Fields that hold HTML are left alone (they go through plainText later); everything else is entity-decoded
     private val htmlKeys = setOf("message", "intro", "summary", "description", "smallmessage",
-        "fullmessage", "fullmessagehtml", "text")
+        "fullmessage", "fullmessagehtml", "text", "content")
 
     private fun decodeEntities(v: Any?, key: String?): Any? = when (v) {
         is String -> if (key != null && key in htmlKeys) v else v.decodedEntities

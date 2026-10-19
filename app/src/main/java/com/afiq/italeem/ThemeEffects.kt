@@ -32,6 +32,8 @@ val AppTheme.aged: Boolean get() = this == AppTheme.RED_DEAD
 /** Drawn on top of the whole app; touches pass straight through (a Canvas takes no input). */
 @Composable
 fun ThemeOverlay() {
+    // a web page is shown as the site made it: no scanlines / grain / vignette over it
+    if (WebOverlay.pages > 0) return
     val t = ThemeStore.theme
     if (t.scanlines) ScanlineOverlay() else if (t.aged) AgedOverlay()
 }

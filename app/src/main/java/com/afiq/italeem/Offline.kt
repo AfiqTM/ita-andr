@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.format.Formatter
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -474,12 +475,19 @@ fun OfflineBanner(modifier: Modifier = Modifier) {
     val show = OfflineCache.showing || (OfflineCache.enabled && OfflineQuality.slow)
     if (!show) return
     val text = when {
-        offline -> "Offline \u00B7 showing saved data"
-        OfflineQuality.quality == ConnectionQuality.UNSTABLE -> "Internet unstable \u00B7 showing saved data for now"
-        else -> "Website is slow \u00B7 showing saved data for now"
+        offline -> "Offline \u00B7 saved data"
+        OfflineQuality.quality == ConnectionQuality.UNSTABLE -> "Connection unstable \u00B7 saved data"
+        else -> "Website slow \u00B7 saved data"
     }
-    Box(modifier.fillMaxWidth().padding(top = 4.dp), Alignment.Center) {
-        T(text, Theme.onAccent, 12, FontWeight.SemiBold,
-            Modifier.clip(CircleShape).background(Theme.accent).padding(horizontal = 12.dp, vertical = 4.dp))
+    // Smaller, and dark with the theme's own colours (accent text, theme line as a hairline border). The Light theme keeps the
+    // solid accent pill, because a dark pill would look out of place on it.
+    val light = ThemeStore.theme.light
+    val bg = if (light) Theme.accent else androidx.compose.ui.graphics.lerp(Theme.bg, androidx.compose.ui.graphics.Color.Black, 0.55f)
+    val fg = if (light) Theme.onAccent else Theme.accent
+    Box(modifier.fillMaxWidth().padding(top = 3.dp), Alignment.Center) {
+        T(text, fg, 10, FontWeight.SemiBold,
+            Modifier.clip(CircleShape).background(bg)
+                .then(if (light) Modifier else Modifier.border(1.dp, Theme.line, CircleShape))
+                .padding(horizontal = 9.dp, vertical = 2.dp))
     }
 }

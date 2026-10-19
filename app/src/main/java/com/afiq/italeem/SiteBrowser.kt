@@ -6,11 +6,23 @@ import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.content.MutableContextWrapper
 import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.view.ViewGroup
-import android.webkit.*
+import android.webkit.CookieManager
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebStorage
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,19 +41,164 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/**
- * The Website tab: the iTa'leem site, drawn in the app theme's colours and fonts (see WebTheme). One WebView lives for the whole app
- * session, so switching tabs never reloads or loses the page.
- */
-class SiteBrowser(private val ctx: Context) {
-    var loadProgress by mutableFloatStateOf(0f)
-    var isLoading by mutableStateOf(false)
+// The website, as the website.
+//
+// Nothing here changes how a page looks: no injected CSS, no injected fonts, no colour pass, no forced dark mode, a white
+// background like a normal browser, and the app's scanline / grain effects are switched off while a page is on screen
+// (WebOverlay). Only the app's own bar around the page (progress line, back / forward / reload buttons) follows the app theme.
+//
+//   SiteBrowser ...... the Website tab: one web view that lives for the whole session, so switching tabs never reloads it
+//   WebPage .......... any other page (quizzes, attendance report, links from alerts ...): a web view of its own
+//   WebActivityScreen  a page with a title bar, signed in automatically when it is on the iTa'leem site
+
+/** What the toolbar and progress line read from a web view */
+class WebState {
+    var progress by mutableFloatStateOf(0f)
+    var loading by mutableStateOf(false)
     var canGoBack by mutableStateOf(false)
     var canGoForward by mutableStateOf(false)
-    var currentUrl by mutableStateOf<String?>(null)
+    var url by mutableStateOf<String?>(null)
     var notice by mutableStateOf<String?>(null)
+}
+
+/** Number of web pages on screen. While it is above 0 the theme's overlay effects are not drawn over the site (ThemeOverlay). */
+object WebOverlay {
+    var pages by mutableIntStateOf(0)
+}
+
+// MARK: - Shared web view set-up
+
+@Suppress("DEPRECATION")
+private fun WebSettings.noDarkening() {
+    // Android would otherwise darken the site by itself when the app's own theme is dark
+    if (Build.VERSION.SDK_INT >= 33) isAlgorithmicDarkeningAllowed = false
+    else if (Build.VERSION.SDK_INT >= 29) forceDark = WebSettings.FORCE_DARK_OFF
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun WebView.configureForSite() {
+    settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        useWideViewPort = true
+        loadWithOverviewMode = true
+        setSupportZoom(true)
+        builtInZoomControls = true
+        displayZoomControls = false
+        textZoom = 100                       // the phone's font size doesn't resize the page
+        setSupportMultipleWindows(false)     // target="_blank" stays in this page
+        javaScriptCanOpenWindowsAutomatically = false
+        allowFileAccess = false
+        allowContentAccess = false
+        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        noDarkening()
+    }
+    setBackgroundColor(AndroidColor.WHITE)
+    CookieManager.getInstance().apply {
+        setAcceptCookie(true)
+        setAcceptThirdPartyCookies(this@configureForSite, true)
+    }
+}
+
+private class SiteClient(
+    private val appCtx: Context,
+    private val state: WebState,
+    private val onFinished: (String) -> Unit = {}
+) : WebViewClient() {
+    private fun sync(v: WebView) { state.canGoBack = v.canGoBack(); state.canGoForward = v.canGoForward() }
+
+    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+        state.loading = true; state.url = url; sync(view)
+    }
+
+    override fun onPageFinished(view: WebView, url: String?) {
+        state.loading = false; state.url = url; sync(view)
+        if (url != null) onFinished(url)
+    }
+
+    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) { sync(view) }
+
+    // Only links meant for another app leave the page; everything else loads in it
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val u = request.url
+        val scheme = u.scheme?.lowercase() ?: return false
+        if (scheme == "http" || scheme == "https") return false
+        try {
+            val i = if (scheme == "intent") Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE); component = null; selector = null
+            } else Intent(Intent.ACTION_VIEW, u)
+            appCtx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) { /* no app for it */ }
+        return true
+    }
+
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        if (request.isForMainFrame && error.errorCode != ERROR_UNSUPPORTED_SCHEME) {
+            state.notice = "Couldn't load the page: ${error.description}"
+        }
+    }
+}
+
+private class SiteChrome(
+    private val state: WebState,
+    private val chooser: () -> ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Boolean)?
+) : WebChromeClient() {
+    override fun onProgressChanged(view: WebView, newProgress: Int) { state.progress = newProgress / 100f }
+
+    // <input type=file> on the site opens the system picker (MainActivity owns the launcher)
+    override fun onShowFileChooser(webView: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+        val opened = chooser()?.invoke(callback, params) ?: false
+        if (!opened) callback.onReceiveValue(null)    // never leave the page waiting for a picker that isn't coming
+        return true
+    }
+}
+
+/** Files the page can't show (zip, docx, forced downloads ...) go to the system download manager, with the site's sign-in */
+private fun WebView.installDownloads(appCtx: Context, state: WebState) {
+    setDownloadListener { link, userAgent, disposition, mime, _ ->
+        try {
+            val name = URLUtil.guessFileName(link, disposition, mime)
+            val req = DownloadManager.Request(Uri.parse(link))
+                .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(link) ?: "")
+                .addRequestHeader("User-Agent", userAgent)
+                .setMimeType(mime)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+            (appCtx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
+            state.notice = "Downloading $name … (see your notifications)"
+        } catch (e: Exception) {
+            state.notice = "Download failed: ${e.message}"
+        }
+    }
+}
+
+// MARK: - The Website tab
+
+class SiteBrowser(private val appCtx: Context) {
+    val state = WebState()
+
+    /** Set by MainActivity so <input type=file> on the website can open the system picker. */
+    var onFileChooser: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Boolean)? = null
+
+    // The web view outlives any one screen, but dialogs, <select> lists, date pickers and the keyboard need an ACTIVITY
+    // context. So it is built on a wrapper whose base is the activity while the tab is on screen (bindContext).
+    private val holder = MutableContextWrapper(appCtx)
+
+    val webView: WebView = WebView(holder).apply {
+        configureForSite()
+        webViewClient = SiteClient(appCtx, state, onFinished = { handleFinish(it) })
+        webChromeClient = SiteChrome(state) { onFileChooser }
+        installDownloads(appCtx, state)
+    }
+
+    fun bindContext(activity: Context?) { holder.setBaseContext(activity ?: appCtx) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var started = false
@@ -50,91 +207,8 @@ class SiteBrowser(private val ctx: Context) {
     private var retryJob: Job? = null
     private var userid = 0
 
-    /** Set by MainActivity so <input type=file> on the website can open the system picker. */
-    var onFileChooser: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Boolean)? = null
-
     private val home get() = "${Site.URL}/my/"
-
-    @SuppressLint("SetJavaScriptEnabled")
-    val webView: WebView = WebView(ctx).apply {
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.mediaPlaybackRequiresUserGesture = false
-        settings.setSupportMultipleWindows(false)
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-        setBackgroundColor(themeBg())
-
-        webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                WebTheme.intercept(ctx, request.url)
-            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                isLoading = true; currentUrl = url
-                view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
-            }
-            override fun onPageCommitVisible(view: WebView, url: String?) {
-                view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)   // colour pass before the first paint is seen
-            }
-            override fun onPageFinished(view: WebView, url: String?) {
-                isLoading = false
-                view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
-                canGoBack = view.canGoBack(); canGoForward = view.canGoForward()
-                currentUrl = url
-                if (url != null) handleFinish(url)
-            }
-            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-                canGoBack = view.canGoBack(); canGoForward = view.canGoForward()
-            }
-            // Only real "other app" links go to Android; everything else stays in the page.
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val u = request.url
-                val scheme = u.scheme?.lowercase() ?: return false
-                if (scheme in listOf("mailto", "tel", "sms", "geo", "market", "intent")) {
-                    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    catch (e: Exception) { /* no app for it */ }
-                    return true
-                }
-                return false
-            }
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame && error.errorCode != WebViewClient.ERROR_UNSUPPORTED_SCHEME) {
-                    notice = "Couldn't load the page: ${error.description}"
-                }
-            }
-        }
-        webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView, newProgress: Int) { loadProgress = newProgress / 100f }
-            override fun onShowFileChooser(
-                webView: WebView, callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams
-            ): Boolean = onFileChooser?.invoke(callback, params) ?: false
-        }
-        // Files the page can't display (zip, docx forced-download, ...) go to the system download manager
-        setDownloadListener { url, userAgent, disposition, mime, _ ->
-            try {
-                val name = URLUtil.guessFileName(url, disposition, mime)
-                val req = DownloadManager.Request(Uri.parse(url))
-                    .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url) ?: "")
-                    .addRequestHeader("User-Agent", userAgent)
-                    .setMimeType(mime)
-                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-                (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-                notice = "Downloading $name \u2026 (see your notifications)"
-            } catch (e: Exception) {
-                notice = "Download failed: ${e.message}"
-            }
-        }
-    }
-
-    private fun themeBg(): Int = android.graphics.Color.rgb(
-        ((ThemeStore.theme.palette.bg shr 16) and 255).toInt(), ((ThemeStore.theme.palette.bg shr 8) and 255).toInt(),
-        (ThemeStore.theme.palette.bg and 255).toInt())
-
-    /** Re-skins the page that is open (and the empty background) after a theme switch */
-    fun applyTheme() {
-        webView.setBackgroundColor(themeBg())
-        webView.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
-    }
+    private val resumeUrl get() = wantedUrl ?: home
 
     // ---- loading / sign-in ----
     //
@@ -153,24 +227,21 @@ class SiteBrowser(private val ctx: Context) {
     }
 
     suspend fun open(target: String, force: Boolean = false) {
-        notice = null
+        state.notice = null
         retryJob?.cancel(); retryJob = null
         wantedUrl = target
         loginRetried = false
-        val api = MoodleAPI
-        if (!force && (hasSessionCookie() || api.privateToken == null || api.autologinWait > 0)) {
+        if (!force && (hasSessionCookie() || MoodleAPI.privateToken == null || MoodleAPI.autologinWait > 0)) {
             webView.loadUrl(target)      // rely on the saved session
         } else {
             loginRetried = true          // a failed key shouldn't trigger another one
-            webView.loadUrl(api.autologin(target, userid, force = true))
+            webView.loadUrl(MoodleAPI.autologin(target, userid, force = true))
         }
     }
 
     fun goHome() { scope.launch { open(home) } }
 
     fun reload() { if (webView.url == null) goHome() else webView.reload() }
-
-    private val resumeUrl get() = wantedUrl ?: home
 
     private fun handleFinish(url: String) {
         val u = Uri.parse(url)
@@ -179,7 +250,7 @@ class SiteBrowser(private val ctx: Context) {
                 loginRetried = true
                 scope.launch { recoverSession() }
             } else if (retryJob == null) {
-                notice = "You're signed out. Sign in on this page; the session is saved, so you shouldn't need to again for a while."
+                state.notice = SIGNED_OUT
             }
         } else {
             loginRetried = false
@@ -191,20 +262,16 @@ class SiteBrowser(private val ctx: Context) {
 
     // The saved session is gone or expired: get a key if allowed, otherwise wait and retry on our own.
     private suspend fun recoverSession() {
-        val api = MoodleAPI
-        if (api.privateToken == null) {
-            notice = "You're signed out. Sign in on this page; the session is saved, so you shouldn't need to again for a while."
-            return
-        }
-        val wait = api.autologinWait
+        if (MoodleAPI.privateToken == null) { state.notice = SIGNED_OUT; return }
+        val wait = MoodleAPI.autologinWait
         if (wait > 0) { waitAndRetry(wait + 5); return }
-        val u = api.autologin(resumeUrl, userid, force = true)
+        val u = MoodleAPI.autologin(resumeUrl, userid, force = true)
         if ((Uri.parse(u).path ?: "").contains("autologin")) webView.loadUrl(u) else waitAndRetry(60)
     }
 
     private fun waitAndRetry(seconds: Long) {
         retryJob?.cancel()
-        notice = "Automatic sign-in is on cooldown (Moodle allows one every 6 minutes). Retrying by itself, or sign in on this page."
+        state.notice = "Automatic sign-in is on cooldown (Moodle allows one every 6 minutes). Retrying by itself, or sign in on this page."
         retryJob = scope.launch {
             var delaySec = seconds
             repeat(8) {
@@ -213,7 +280,7 @@ class SiteBrowser(private val ctx: Context) {
                 if (wait > 0) { delaySec = wait + 5; return@repeat }
                 val u = MoodleAPI.autologin(resumeUrl, userid, force = true)
                 if ((Uri.parse(u).path ?: "").contains("autologin")) {
-                    notice = null
+                    state.notice = null
                     retryJob = null
                     webView.loadUrl(u)
                     return@launch
@@ -249,20 +316,22 @@ class SiteBrowser(private val ctx: Context) {
         cm.flush()
     }
 
-    private fun report(msg: String) { notice = msg }
-
     fun resetForSignOut() {
         started = false
         loginRetried = false
         wantedUrl = null
         retryJob?.cancel(); retryJob = null
-        notice = null
+        state.notice = null
+        state.loading = false
         webView.loadUrl("about:blank")
         webView.clearHistory()
         webView.clearCache(true)
     }
 
     companion object {
+        private const val SIGNED_OUT =
+            "You're signed out. Sign in on this page; the session is saved, so you shouldn't need to again for a while."
+
         /** Call when signing out: forgets the website login too, so the next person isn't signed in. */
         fun wipeSession() {
             Prefs.secure.edit().remove("site.cookie").apply()
@@ -273,25 +342,27 @@ class SiteBrowser(private val ctx: Context) {
     }
 }
 
-// MARK: - Website tab
-
 @Composable
 fun SiteBrowserScreen(browser: SiteBrowser) {
     val app = LocalApp.current
     val ctx = LocalContext.current
+    val st = browser.state
     LaunchedEffect(app.site?.userid) { browser.startIfNeeded(app.site?.userid ?: 0) }
-    BackHandler(enabled = browser.canGoBack) { browser.webView.goBack() }
-    LaunchedEffect(ThemeStore.theme) { browser.applyTheme() }
+    DisposableEffect(browser, ctx) {
+        browser.bindContext(ctx)
+        browser.webView.onResume()
+        WebOverlay.pages++
+        onDispose {
+            WebOverlay.pages--
+            browser.webView.onPause()
+            browser.bindContext(null)
+        }
+    }
+    BackHandler(enabled = st.canGoBack) { browser.webView.goBack() }
 
     Column(Modifier.fillMaxSize().background(Theme.bg)) {
-        if (browser.isLoading) {
-            LinearProgressIndicator(progress = { browser.loadProgress }, color = Theme.accent, trackColor = Theme.line,
-                modifier = Modifier.fillMaxWidth().height(2.dp))
-        } else Spacer(Modifier.height(2.dp))
-        browser.notice?.let {
-            T(it, Theme.txt, 13, modifier = Modifier.fillMaxWidth().background(Theme.surface2)
-                .clickable { browser.notice = null }.padding(10.dp))
-        }
+        WebProgress(st)
+        WebNotice(st)
         AndroidView(
             factory = {
                 (browser.webView.parent as? ViewGroup)?.removeView(browser.webView)
@@ -305,81 +376,73 @@ fun SiteBrowserScreen(browser: SiteBrowser) {
         ) {
             val btn = Modifier.size(40.dp)
             val ic = Modifier.size(20.dp)
-            IconButton({ browser.webView.goBack() }, btn, enabled = browser.canGoBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", ic, tint = if (browser.canGoBack) Theme.accent else Theme.muted.copy(alpha = 0.4f))
+            IconButton({ browser.webView.goBack() }, btn, enabled = st.canGoBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", ic, tint = if (st.canGoBack) Theme.accent else Theme.muted.copy(alpha = 0.4f))
             }
-            IconButton({ browser.webView.goForward() }, btn, enabled = browser.canGoForward) {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, "Forward", ic, tint = if (browser.canGoForward) Theme.accent else Theme.muted.copy(alpha = 0.4f))
+            IconButton({ browser.webView.goForward() }, btn, enabled = st.canGoForward) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, "Forward", ic, tint = if (st.canGoForward) Theme.accent else Theme.muted.copy(alpha = 0.4f))
             }
             Spacer(Modifier.weight(1f))
-            IconButton({ if (browser.isLoading) browser.webView.stopLoading() else browser.reload() }, btn) {
-                Icon(if (browser.isLoading) Icons.Filled.Close else Icons.Filled.Refresh, "Reload", ic, tint = Theme.accent)
+            IconButton({ if (st.loading) browser.webView.stopLoading() else browser.reload() }, btn) {
+                Icon(if (st.loading) Icons.Filled.Close else Icons.Filled.Refresh, "Reload", ic, tint = Theme.accent)
             }
             IconButton({ browser.goHome() }, btn) { Icon(Icons.Filled.Home, "Home", ic, tint = Theme.accent) }
-            browser.currentUrl?.let { u ->
+            st.url?.let { u ->
                 IconButton({
-                    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } catch (e: Exception) {}
+                    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } catch (e: Exception) { }
                 }, btn) { Icon(Icons.Filled.OpenInBrowser, "Open in browser", ic, tint = Theme.accent) }
             }
         }
     }
 }
 
-// MARK: - Any other web page (quizzes, pages, attendance report, notification links ...)
+@Composable
+private fun WebProgress(st: WebState) {
+    if (st.loading) {
+        LinearProgressIndicator(progress = { st.progress }, color = Theme.accent, trackColor = Theme.line,
+            modifier = Modifier.fillMaxWidth().height(2.dp))
+    } else Spacer(Modifier.height(2.dp))
+}
 
 @Composable
-fun WebPage(url: String, theme: Boolean = true, modifier: Modifier = Modifier) {
+private fun WebNotice(st: WebState) {
+    st.notice?.let {
+        T(it, Theme.txt, 13, modifier = Modifier.fillMaxWidth().background(Theme.surface2)
+            .clickable { st.notice = null }.padding(10.dp))
+    }
+}
+
+// MARK: - Any other web page (quizzes, attendance report, notification links ...)
+
+@Composable
+fun WebPage(url: String, modifier: Modifier = Modifier) {
+    val app = LocalApp.current
     val startUrl = url   // (inside WebView.apply, a bare `url` would mean WebView.getUrl())
-    var web: WebView? by remember { mutableStateOf(null) }
-    var pct by remember { mutableFloatStateOf(0f) }
-    var loading by remember { mutableStateOf(true) }
-    BackHandler(enabled = web?.canGoBack() == true) { web?.goBack() }
-    DisposableEffect(Unit) { onDispose { web?.destroy() } }
+    val state = remember { WebState() }
+    var web by remember { mutableStateOf<WebView?>(null) }
+    BackHandler(enabled = state.canGoBack) { web?.goBack() }
+    DisposableEffect(Unit) {
+        WebOverlay.pages++
+        onDispose {
+            WebOverlay.pages--
+            web?.let { w -> w.stopLoading(); (w.parent as? ViewGroup)?.removeView(w); w.destroy() }
+        }
+    }
 
     Column(modifier) {
-        if (loading) LinearProgressIndicator(progress = { pct }, color = Theme.accent, trackColor = Theme.line,
-            modifier = Modifier.fillMaxWidth().height(2.dp))
+        WebProgress(state)
+        WebNotice(state)
         AndroidView(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             factory = { c ->
-                @SuppressLint("SetJavaScriptEnabled")
-                val w = WebView(c).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    setBackgroundColor(android.graphics.Color.rgb(
-                        ((ThemeStore.theme.palette.bg shr 16) and 255).toInt(), ((ThemeStore.theme.palette.bg shr 8) and 255).toInt(),
-                        (ThemeStore.theme.palette.bg and 255).toInt()))
-                    CookieManager.getInstance().setAcceptCookie(true)
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                            if (theme) WebTheme.intercept(c, request.url) else null
-                        override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) {
-                            loading = true
-                            if (theme) view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
-                        }
-                        override fun onPageFinished(view: WebView, u: String?) {
-                            loading = false
-                            if (theme) view.evaluateJavascript(WebTheme.js(ThemeStore.theme), null)
-                        }
-                    }
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onProgressChanged(view: WebView, p: Int) { pct = p / 100f }
-                    }
-                    setDownloadListener { dl, ua, cd, mime, _ ->
-                        try {
-                            val name = URLUtil.guessFileName(dl, cd, mime)
-                            val req = DownloadManager.Request(Uri.parse(dl))
-                                .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(dl) ?: "")
-                                .addRequestHeader("User-Agent", ua).setMimeType(mime)
-                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-                            (c.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-                        } catch (e: Exception) { /* ignore */ }
-                    }
+                // `c` is the activity, so dialogs, lists and the keyboard work
+                WebView(c).apply {
+                    configureForSite()
+                    webViewClient = SiteClient(c.applicationContext, state)
+                    webChromeClient = SiteChrome(state) { app.browser.onFileChooser }
+                    installDownloads(c.applicationContext, state)
                     loadUrl(startUrl)
-                }
-                web = w
-                w
+                }.also { web = it }
             }
         )
     }
@@ -391,7 +454,7 @@ fun WebActivityScreen(url: String, title: String, onBack: () -> Unit) {
     val app = LocalApp.current
     var resolved by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(url) {
-        val ownSite = android.net.Uri.parse(url).host.equals(Site.HOST, ignoreCase = true)
+        val ownSite = Uri.parse(url).host.equals(Site.HOST, ignoreCase = true)
         resolved = if (ownSite) MoodleAPI.autologin(url, app.site?.userid ?: 0) else url
     }
     DetailScaffold(title, onBack) { pad ->

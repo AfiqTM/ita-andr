@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
         setContent {
             NormalizedDensity { ITaleemTheme {
-                CompositionLocalProvider(LocalApp provides app) {
+                CompositionLocalProvider(LocalApp provides app, androidx.compose.foundation.LocalIndication provides IosPress) {
                     Box(Modifier.fillMaxSize()) {
                         if (app.loggedIn) {
                             LaunchedEffect(Unit) { askNotificationPermission() }
@@ -181,6 +181,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
             is CourseRoute -> nav.navigate(r)
             is WebRoute -> nav.navigate(r)
             is FileRoute -> nav.navigate(r)
+            is PageRoute -> nav.navigate(r)
             is FolderRoute -> nav.navigate(r)
             is ForumRoute -> nav.navigate(r)
             is PostsRoute -> nav.navigate(r)
@@ -255,11 +256,17 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         }
     }
     CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides linkHandler) {
-    NavHost(nav, startDestination = MainRoute) {
+    NavHost(
+        nav, startDestination = MainRoute,
+        // iOS-style push / pop (Motion.kt)
+        enterTransition = { IosMotion.push() }, exitTransition = { IosMotion.pushUnder() },
+        popEnterTransition = { IosMotion.popUnder() }, popExitTransition = { IosMotion.pop() }
+    ) {
         composable<MainRoute> { MainTabs(go) }
         composable<CourseRoute> { e -> val r = e.toRoute<CourseRoute>(); RdrFontScope(RdrFont.BODY) { CourseDetailScreen(r.id, r.title, back, go) } }
         composable<WebRoute> { e -> val r = e.toRoute<WebRoute>(); WebActivityScreen(r.url, r.title, back) }
         composable<FileRoute> { e -> val r = e.toRoute<FileRoute>(); FileOpenScreen(r.url, r.title, back) }
+        composable<PageRoute> { e -> val r = e.toRoute<PageRoute>(); RdrFontScope(RdrFont.BODY) { PageScreen(r.courseId, r.cmid, r.name, back, go) } }
         composable<FolderRoute> { e -> val r = e.toRoute<FolderRoute>(); FolderScreen(r.courseId, r.cmid, r.title, back, go) }
         composable<ForumRoute> { e -> val r = e.toRoute<ForumRoute>(); ForumScreen(r.forumId, r.title, back, go) }
         composable<PostsRoute> { e -> val r = e.toRoute<PostsRoute>(); PostsScreen(r.discussionId, r.title, back) }
@@ -304,12 +311,15 @@ private fun MainTabs(go: Go) {
             CompositionLocalProvider(LocalTabBarInset provides inset) {
                 // the website has its own toolbar at the bottom, so it stays above the bar
                 Box(Modifier.fillMaxSize().then(if (tab == Tab.WEBSITE) Modifier.padding(bottom = inset) else Modifier)) {
-                    when (tab) {
-                        Tab.COURSES -> CoursesScreen(go)   // Red Dead: titles in Rocks, running text in Zilla (like iOS)
-                        Tab.ASSIGNMENTS -> AssignmentsTabScreen(go)
-                        Tab.ALERTS -> AlertsScreen(go)
-                        Tab.WEBSITE -> SiteBrowserScreen(app.browser)
-                        Tab.OTHERS -> OthersScreen(go)
+                    // a short cross-fade between tabs, like the iOS tab bar
+                    androidx.compose.animation.Crossfade(tab, animationSpec = androidx.compose.animation.core.tween(160), label = "tab") { t ->
+                        when (t) {
+                            Tab.COURSES -> CoursesScreen(go)   // Red Dead: titles in Rocks, running text in Zilla (like iOS)
+                            Tab.ASSIGNMENTS -> AssignmentsTabScreen(go)
+                            Tab.ALERTS -> AlertsScreen(go)
+                            Tab.WEBSITE -> SiteBrowserScreen(app.browser)
+                            Tab.OTHERS -> OthersScreen(go)
+                        }
                     }
                 }
             }
@@ -348,7 +358,7 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
         val barBg = lerp(Theme.surface, Theme.line, 0.8f)
         val inset = if (ThemeStore.theme.light) lerp(barBg, Color.Black, 0.08f) else lerp(barBg, Theme.bg, 0.7f)
 
-        Row(
+        BoxWithConstraints(
             Modifier.fillMaxWidth()
                 .shadow(8.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
@@ -356,22 +366,31 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
                 .border(1.dp, Theme.line, shape)
                 .padding(4.dp)
         ) {
-            for (t in tabs) {
-                val on = t == selected
-                val n = badge(t)
-                val tint = if (on) Theme.accent else Theme.txt
-                Column(
-                    Modifier.weight(1f).height(54.dp).clip(tabShape)
-                        .background(if (on) inset else Color.Transparent)
-                        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onSelect(t) },
-                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    BadgedBox(badge = {
-                        if (n > 0) Badge(containerColor = Theme.accent, contentColor = Theme.onAccent) { Text(n.toString()) }
-                    }) { TabGlyph(t, tint, t.label) }
-                    Spacer(Modifier.height(2.dp))
-                    TabLabel(t.label, tint, if (on) FontWeight.SemiBold else FontWeight.Medium, labelSize)
+            // One selected pill behind the tabs that slides to the tapped tab (iOS). It is the same size as a tab slot, inset
+            // 2 dp on each side so neighbouring tabs never touch it, and 4 dp (the bar's padding) from the bar's top and bottom.
+            val slot = maxWidth / tabs.size
+            val pillX by androidx.compose.animation.core.animateDpAsState(
+                slot * tabs.indexOf(selected),
+                androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 450f), label = "pill"
+            )
+            Box(Modifier.offset(x = pillX).width(slot).height(54.dp).padding(horizontal = 2.dp).clip(tabShape).background(inset))
+            Row(Modifier.fillMaxWidth()) {
+                for (t in tabs) {
+                    val on = t == selected
+                    val n = badge(t)
+                    val tint = if (on) Theme.accent else Theme.txt
+                    Column(
+                        Modifier.weight(1f).height(54.dp)
+                            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onSelect(t) },
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        BadgedBox(badge = {
+                            if (n > 0) Badge(containerColor = Theme.accent, contentColor = Theme.onAccent) { Text(n.toString()) }
+                        }) { TabGlyph(t, tint, t.label) }
+                        Spacer(Modifier.height(2.dp))
+                        TabLabel(t.label, tint, if (on) FontWeight.SemiBold else FontWeight.Medium, labelSize)
+                    }
                 }
             }
         }
@@ -382,7 +401,8 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
 @Composable
 private fun TabLabel(text: String, color: Color, weight: FontWeight, size: Int) {
     T(text, color, size, weight, maxLines = 1, clip = true,
-        modifier = Modifier.padding(horizontal = 2.dp).layout { m, c ->
+        // 8 dp each side: a long word shrinks to fit inside the pill with room to spare instead of touching its edges
+        modifier = Modifier.padding(horizontal = 8.dp).layout { m, c ->
             val p = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
             val k = if (p.width > c.maxWidth && p.width > 0) c.maxWidth.toFloat() / p.width else 1f
             layout(Math.round(p.width * k), Math.round(p.height * k)) {

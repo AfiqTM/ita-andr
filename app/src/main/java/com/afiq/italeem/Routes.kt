@@ -9,6 +9,7 @@ typealias Go = (Any) -> Unit
 @Serializable data class CourseRoute(val id: Int, val title: String)
 @Serializable data class WebRoute(val url: String, val title: String)
 @Serializable data class FileRoute(val url: String, val title: String)
+@Serializable data class PageRoute(val courseId: Int, val cmid: Int, val name: String)
 @Serializable data class FolderRoute(val courseId: Int, val cmid: Int, val title: String)
 @Serializable data class ForumRoute(val forumId: Int, val title: String)
 @Serializable data class PostsRoute(val discussionId: Int, val title: String)
