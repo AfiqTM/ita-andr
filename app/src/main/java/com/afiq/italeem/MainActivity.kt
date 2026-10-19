@@ -349,11 +349,13 @@ private fun MainTabs(go: Go) {
 /**
  * Floating, rounded tab bar like the iOS one: a ~62dp pill with 24-28dp icons and 11sp labels, measured from the iOS screenshot.
  * The selected tab is a darker inset of the same bar (no ripple, no accent block); only its icon and label take the accent colour.
- * A label too wide for its slot (long words, mono / pixel fonts) shrinks to fit.
+ * If any label is too wide for its slot (long words, mono / pixel fonts), ALL labels shrink by the same factor, so the text size stays even across the bar.
  */
 @Composable
 private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -> Unit) {
     val tabs = Tab.values()
+    // how much each label would have to shrink to fit its slot; the smallest one is applied to every label
+    val fit = remember { mutableStateMapOf<Tab, Float>() }
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 10.dp)) {
         val labelSize = if (ThemeStore.theme == AppTheme.RED_DEAD) 10 else 11
         val shape = RoundedCornerShape(30.dp)
@@ -392,7 +394,7 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
                             if (n > 0) Badge(containerColor = Theme.accent, contentColor = Theme.onAccent) { Text(n.toString()) }
                         }) { TabGlyph(t, tint, t.label) }
                         Spacer(Modifier.height(3.dp))
-                        TabLabel(t.label, tint, if (on) FontWeight.SemiBold else FontWeight.Medium, labelSize)
+                        TabLabel(t.label, tint, if (on) FontWeight.SemiBold else FontWeight.Medium, labelSize, fit, t)
                     }
                 }
             }
@@ -400,14 +402,16 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
     }
 }
 
-/** One-line tab label that is scaled down (never wrapped, never cut) when its text is wider than its slot. */
+/** One-line tab label. Reports how much it would need to shrink to fit its slot, then scales by the bar-wide minimum so every label has the same size. */
 @Composable
-private fun TabLabel(text: String, color: Color, weight: FontWeight, size: Int) {
+private fun TabLabel(text: String, color: Color, weight: FontWeight, size: Int, fit: MutableMap<Tab, Float>, tab: Tab) {
     T(text, color, size, weight, maxLines = 1, clip = true,
-        // 10 dp each side (8 dp clear of the selected pill): a long word shrinks to fit with room to spare instead of touching its edges
-        modifier = Modifier.padding(horizontal = 10.dp).layout { m, c ->
+        // 6 dp each side (4 dp clear of the selected pill); the size is shared, so it is chosen by the widest label
+        modifier = Modifier.padding(horizontal = 6.dp).layout { m, c ->
             val p = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
-            val k = if (p.width > c.maxWidth && p.width > 0) c.maxWidth.toFloat() / p.width else 1f
+            val need = if (p.width > c.maxWidth && p.width > 0) c.maxWidth.toFloat() / p.width else 1f
+            if (fit[tab] != need) fit[tab] = need
+            val k = fit.values.minOrNull() ?: need
             layout(Math.round(p.width * k), Math.round(p.height * k)) {
                 p.placeWithLayer(0, 0) { scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
             }
