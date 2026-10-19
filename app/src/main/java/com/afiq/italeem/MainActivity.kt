@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
 
     // Google's consent screen for Drive (see DriveAuth)
     private val driveConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
-        if (r.resultCode == RESULT_OK) DriveAuth.onConsentResult(this, r.data) else DriveAuth.consentCancelled()
+        if (r.resultCode == RESULT_OK) DriveAuth.onConsentResult(this, r.data) else DriveAuth.consentCancelled(this)
     }
 
     // Android 13+ asks before notifications can be shown
