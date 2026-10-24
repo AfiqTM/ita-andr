@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab(val label: String) {
-    COURSES("My courses"),
+    COURSES("Courses"),
     ASSIGNMENTS("Tasks"),
     ALERTS("Alerts"),
     WEBSITE("Website"),
