@@ -31,11 +31,11 @@ val Course.headerCode: String get() =
 val Course.sectionLabel: String? get() = Regex("section\\s*(\\d+)", RegexOption.IGNORE_CASE).find(fullname)?.let { "Section ${it.groupValues[1]}" }
 val Course.semesterLabel: String? get() = Regex("\\bSEM\\s*(\\d+)", RegexOption.IGNORE_CASE).find(fullname)?.let { "Semester ${it.groupValues[1]}" }
 
-private val Person.isLecturer: Boolean get() = roles.orEmpty().any { r ->
-    val s = (r.shortname ?: "").lowercase(); s.contains("teacher") || s == "manager" || s.contains("lecturer")
-}
-private val Person.isStudent: Boolean get() = roles.orEmpty().any { (it.shortname ?: "").lowercase() == "student" }
-private val Person.hasNoRole: Boolean get() = roles.orEmpty().isEmpty()
+private val Person.roleLabels: List<String> get() =
+    roles.orEmpty().map { (it.shortname ?: it.name ?: "").trim().lowercase() }.filter { it.isNotEmpty() }
+private val Person.isLecturer: Boolean get() = roleLabels.any { s -> s.contains("teacher") || s == "manager" || s.contains("lecturer") }
+/** iTa'leem lists its lecturers as "No roles" */
+private val Person.hasNoRole: Boolean get() = roleLabels.isEmpty()
 
 @Serializable private class SavedLecturer(val id: Int, val fullname: String, val small: String? = null, val large: String? = null)
 @Serializable private class ContactCourse(val contacts: List<ContactId>? = null)
@@ -43,13 +43,17 @@ private val Person.hasNoRole: Boolean get() = roles.orEmpty().isEmpty()
 @Serializable private class ContactResp(val courses: List<ContactCourse> = emptyList())
 
 /** The lecturers are kept on the phone (per course), so they are in the header from the first frame, with no wait for
- *  the participant list. They are looked up again in the background at most every 12 hours. */
+ *  the participant list. Once found they are looked up again in the background only every 7 days; a course where none
+ *  were found is retried after 6 hours (not on every open). Rule: a teacher / lecturer / manager, or any participant
+ *  with "No roles" (that is how iTa'leem lists its lecturers). */
 object CourseLecturers {
-    private const val REFRESH = 12 * 3600_000L
+    private const val REFRESH = 7 * 24 * 3600_000L
+    private const val RETRY = 6 * 3600_000L
+    private const val KEY = "lecturers2"      // v2: earlier saved lists were made without the "No roles" rule
     private val cache = HashMap<Int, List<Person>>()
 
     fun saved(courseId: Int): List<Person> = cache[courseId] ?: tryOrNull {
-        Prefs.plain.getString("lecturers.$courseId", null)
+        Prefs.plain.getString("$KEY.$courseId", null)
             ?.let { AppJson.decodeFromString(ListSerializer(SavedLecturer.serializer()), it) }
             ?.map { Person(it.id, it.fullname, it.small, it.large) }
     }?.also { cache[courseId] = it } ?: emptyList()
@@ -58,23 +62,50 @@ object CourseLecturers {
         cache[courseId] = list
         tryOrNull {
             Prefs.plain.edit()
-                .putString("lecturers.$courseId", AppJson.encodeToString(ListSerializer(SavedLecturer.serializer()),
+                .putString("$KEY.$courseId", AppJson.encodeToString(ListSerializer(SavedLecturer.serializer()),
                     list.map { SavedLecturer(it.id, it.fullname, it.profileimageurlsmall, it.profileimageurl) }))
-                .putLong("lecturers.$courseId.saved", System.currentTimeMillis()).apply()
+                .putLong("$KEY.$courseId.saved", System.currentTimeMillis()).apply()
         }
+    }
+
+    /** Remembers that the course was checked (even when no lecturer was found) so it is not asked again on every open */
+    private fun stamp(courseId: Int) {
+        tryOrNull { Prefs.plain.edit().putLong("$KEY.$courseId.saved", System.currentTimeMillis()).apply() }
+    }
+
+    /** The website's Participants table: ids of the rows that say "No roles" (or name a teacher role). Used when the
+     *  participant web service does not report roles at all. */
+    private suspend fun lecturerIdsFromPage(courseId: Int): Set<Int> {
+        val html = tryOrNull { MoodleAPI.fetchHTML("${Site.URL}/user/index.php?id=$courseId&perpage=5000", Prefs.loadSite()?.userid ?: 0) } ?: return emptySet()
+        val out = linkedSetOf<Int>()
+        for (row in Regex("<tr\\b[^>]*>([\\s\\S]*?)</tr>", RegexOption.IGNORE_CASE).findAll(html)) {
+            val id = Regex("user/view\\.php\\?id=(\\d+)").find(row.value)?.groupValues?.get(1)?.toIntOrNull() ?: continue
+            val text = row.value.replace(Regex("<[^>]+>"), " ")
+            if (Regex("no\\s+roles?", RegexOption.IGNORE_CASE).containsMatchIn(text) ||
+                Regex("\\b(teacher|lecturer|manager)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) out += id
+        }
+        return out
     }
 
     /** Returns the new list, or null when nothing needs to change */
     suspend fun load(courseId: Int, current: List<Person>): List<Person>? {
-        val last = Prefs.plain.getLong("lecturers.$courseId.saved", 0L)
-        if (current.isNotEmpty() && System.currentTimeMillis() - last < REFRESH) return null
+        val last = Prefs.plain.getLong("$KEY.$courseId.saved", 0L)
+        val age = System.currentTimeMillis() - last
+        if (last != 0L && age < (if (current.isEmpty()) RETRY else REFRESH)) return null
         val teachers = mutableListOf<Person>()
+        var listed = false
         try {
             val all: List<Person> = MoodleAPI.call("core_enrol_get_enrolled_users", mapOf("courseid" to courseId))
+            listed = true
             teachers += all.filter { it.isLecturer }
-            // iTa'leem shows its lecturers as "No roles": count a participant with no role as a lecturer when the list
-            // clearly reports roles for the students (so "no role" is real, not hidden for everybody)
-            if (all.any { it.isStudent }) teachers += all.filter { it.hasNoRole && !it.isLecturer }
+            if (all.any { it.roleLabels.isNotEmpty() }) {
+                // roles are reported: every participant with no role is a lecturer too
+                teachers += all.filter { it.hasNoRole && !it.isLecturer }
+            } else if (all.isNotEmpty()) {
+                // the web service hides roles for everybody: read them off the website's Participants page instead
+                val ids = lecturerIdsFromPage(courseId)
+                teachers += all.filter { it.id in ids && !it.isLecturer }
+            }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { }
         // the course's own "contacts" (teachers as the site lists them on the course card), always merged in
         try {
@@ -85,9 +116,10 @@ object CourseLecturers {
                 for (u in users) if (teachers.none { it.id == u.id }) teachers.add(u)
             }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { }
-        if (teachers.isEmpty()) return null
-        save(teachers, courseId)
-        return if (teachers.map { it.id } != current.map { it.id } || teachers.map { it.fullname } != current.map { it.fullname }) teachers else null
+        if (teachers.isEmpty()) { if (listed) stamp(courseId); return null }
+        save(teachers.distinctBy { it.id }, courseId)
+        val fresh = teachers.distinctBy { it.id }
+        return if (fresh.map { it.id } != current.map { it.id } || fresh.map { it.fullname } != current.map { it.fullname }) fresh else null
     }
 }
 
