@@ -6,8 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
@@ -86,31 +91,60 @@ object CourseLecturers {
     }
 }
 
-/** Photo behind the title (fading into the page colour), then "BICS 2306", the subject line and the lecturers */
+/** The course photo behind the whole top of the page (status bar, back button, tab row and header). It moves up 1:1 with
+ *  the list, fades into the page colour as it goes, and has no hard edge at the bottom (same as the iOS CourseBackdrop). */
+@Composable
+fun CourseBackdrop(scrollDp: Float, visible: Float, modifier: Modifier = Modifier) {
+    val t = ThemeStore.theme
+    val height = 560f
+    val sat = ColorMatrix().apply { setToSaturation(t.coverSaturation) }
+    val fade = (1f - scrollDp / 520f).coerceIn(0f, 1f) * visible
+    if (fade <= 0f) return
+    Box(modifier.fillMaxWidth().height(height.dp)
+        .graphicsLayer { translationY = -scrollDp.coerceIn(0f, height) * density; alpha = fade; compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(
+                0f to Color.Black, 0.38f to Color.Black, 0.62f to Color.Black.copy(alpha = 0.6f),
+                0.82f to Color.Black.copy(alpha = 0.2f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+        }) {
+        Image(painterResource(if (t.light) R.drawable.course_header_light else R.drawable.course_header), null,
+            Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = ColorFilter.colorMatrix(sat))
+        t.coverTint?.let { tint ->
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF000000 or tint).copy(alpha = 0.35f), blendMode = BlendMode.Multiply) })
+        }
+    }
+}
+
+/** "BICS 2306", the subject line and the lecturers. Sits on the backdrop (no background of its own). */
 @Composable
 fun CourseHeader(course: Course?, courseId: Int, fallbackTitle: String, go: Go) {
     var lecturers by remember(courseId) { mutableStateOf(CourseLecturers.saved(courseId)) }
     LaunchedEffect(courseId) { CourseLecturers.load(courseId, lecturers)?.let { lecturers = it } }
     val c = course ?: Course(courseId, fallbackTitle)
-    val light = ThemeStore.theme.light
-    val t = ThemeStore.theme
     val rest = listOfNotNull(c.sectionLabel, c.semesterLabel).joinToString("  \u2022  ")
-    val subject = c.subjectName
-    val sub = if (subject.isEmpty() || subject == c.headerCode) "" else subject + (if (rest.isEmpty()) "" else "  \u2022  $rest")
+    val subject = c.subjectName.takeIf { it.isNotEmpty() && it != c.headerCode } ?: ""
+    val code = c.headerCode
+    val gradient = androidx.compose.ui.text.AnnotatedString(code, listOf(androidx.compose.ui.text.AnnotatedString.Range(
+        androidx.compose.ui.text.SpanStyle(brush = Brush.linearGradient(listOf(Theme.txt, Theme.accent.copy(alpha = 0.85f)))), 0, code.length)))
 
-    Box(Modifier.fillMaxWidth()) {
-        val sat = ColorMatrix().apply { setToSaturation(t.coverSaturation) }
-        Image(painterResource(if (light) R.drawable.course_header_light else R.drawable.course_header), null,
-            Modifier.matchParentSize().alpha(0.9f), contentScale = ContentScale.Crop, colorFilter = ColorFilter.colorMatrix(sat))
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Transparent, 0.55f to Theme.bg.copy(alpha = 0.35f), 1f to Theme.bg)))
-        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 48.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            T(c.headerCode, Theme.txt, 38, FontWeight.Bold, maxLines = 2, heading = true)
-            if (sub.isNotEmpty()) T(sub, Theme.txt, 16)
-            lecturers.forEach { p ->
-                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GroupAvatar(p, 30.dp)
-                    T(p.fullname.lowercase().split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }, Theme.txt.copy(alpha = 0.9f), 14)
-                }
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        T(code, Theme.txt, 38, FontWeight.Bold, maxLines = 2, rich = gradient)
+        if (subject.isNotEmpty()) {
+            // "Subject \u2022 Section 04 \u2022 Semester 1" on one line when it fits, otherwise the subject, then the section and
+            // semester on the next line (a line never starts or ends with a loose dot)
+            val oneLine = subject + (if (rest.isEmpty()) "" else "  \u2022  $rest")
+            var wrap by remember(oneLine) { mutableStateOf(false) }
+            if (!wrap) T(oneLine, Theme.txt, 16, maxLines = 1, onLayout = { if (it.hasVisualOverflow) wrap = true })
+            else Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                T(subject, Theme.txt, 16)
+                if (rest.isNotEmpty()) T(rest, Theme.txt, 16)
+            }
+        }
+        lecturers.forEach { p ->
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GroupAvatar(p, 30.dp)
+                T(p.fullname.lowercase().split(" ").filter { it.isNotEmpty() }.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }, Theme.txt.copy(alpha = 0.9f), 14)
             }
         }
     }

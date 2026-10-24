@@ -11,6 +11,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -66,22 +68,40 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
     LaunchedEffect(pager.targetPage, tabs.size) {
         if (tabs.size > 1) headScroll.animateScrollTo(headScroll.maxValue * pager.targetPage.coerceIn(0, tabs.lastIndex) / tabs.lastIndex)
     }
-    DetailScaffold(title.replace("_", " "), onBack) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            Row(Modifier.horizontalScroll(headScroll).padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
-                tabs.forEachIndexed { i, t ->
-                    Row(Modifier.clickable { scope.launch { pager.animateScrollToPage(i) } }, verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        T(t.label, if (current == i) Theme.accent else Theme.muted, 17,
-                            if (current == i) FontWeight.SemiBold else FontWeight.Normal, heading = true)
-                        if (t == CourseTab.TODO) CountBadge(todoCount)
+    // Where the Course list has scrolled to (dp): the photo moves up with it and the top bar turns solid
+    var scrollDp by remember { mutableFloatStateOf(0f) }
+    // 1 on the Course tab, 0 on any other (follows the swipe)
+    val courseVis = (1f - (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f)).let { if (tabs.firstOrNull() == CourseTab.COURSE) it else 0f }
+    val solid = 1f - courseVis * (1f - (scrollDp / 260f).coerceIn(0f, 1f))
+    Box(Modifier.fillMaxSize().background(Theme.bg)) {
+        CourseBackdrop(scrollDp, courseVis)
+        Column(Modifier.fillMaxSize()) {
+            // status bar + back button + tab row share one cover that fades in as the photo scrolls away
+            Column(Modifier.fillMaxWidth().background(Theme.bg.copy(alpha = solid)).statusBarsPadding()) {
+                Box(Modifier.fillMaxWidth().height(64.dp), Alignment.Center) {
+                    Box(Modifier.align(Alignment.CenterStart).padding(start = 14.dp).size(44.dp).clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.22f * courseVis))
+                        .border(1.dp, Theme.accent.copy(alpha = 0.45f * courseVis), CircleShape)
+                        .clickable(onClick = onBack), Alignment.Center) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Theme.txt)
+                    }
+                    Box(Modifier.padding(horizontal = 72.dp)) { ScreenTitle(title.replace("_", " ")) }
+                }
+                Row(Modifier.horizontalScroll(headScroll).padding(horizontal = 24.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                    tabs.forEachIndexed { i, t ->
+                        Row(Modifier.clickable { scope.launch { pager.animateScrollToPage(i) } }, verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            T(t.label, if (current == i) Theme.accent else Theme.muted, 17,
+                                if (current == i) FontWeight.SemiBold else FontWeight.Normal, heading = true)
+                            if (t == CourseTab.TODO) CountBadge(todoCount)
+                        }
                     }
                 }
             }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { tabs.getOrNull(it)?.name ?: it.toString() }) { i ->
                 when (tabs.getOrNull(i) ?: CourseTab.COURSE) {
-                    CourseTab.COURSE -> CourseContent(courseId, title, go)
+                    CourseTab.COURSE -> CourseContent(courseId, title, go) { scrollDp = it }
                     CourseTab.PARTICIPANTS -> Participants(courseId, go)
                     CourseTab.GROUPS -> CourseGroupsTab(courseId, groups.modules, go)
                     CourseTab.DRIVE -> CourseDriveTab(courseId, go)
@@ -94,7 +114,7 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
 }
 
 @Composable
-private fun CourseContent(courseId: Int, title: String, go: Go) {
+private fun CourseContent(courseId: Int, title: String, go: Go, onScroll: (Float) -> Unit) {
     var sections by remember { mutableStateOf<List<CourseSection>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -108,8 +128,15 @@ private fun CourseContent(courseId: Int, title: String, go: Go) {
     SavedFirstEffect(courseId) { load() }
     LaunchedEffect(courseId) { CourseCatalog.loadIfNeeded() }
 
+    val listState = rememberLazyListState()
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    LaunchedEffect(listState) {
+        snapshotFlow { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset / density else 100000f }.collect { onScroll(it) }
+    }
+    DisposableEffect(Unit) { onDispose { onScroll(0f) } }
+
     Refreshable(onRefresh = { load() }, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             item { CourseHeader(CourseCatalog.courses.firstOrNull { it.id == courseId }, courseId, title, go) }
             error?.let { e -> item { T(e, Theme.muted, 13, modifier = Modifier.padding(horizontal = 16.dp)) } }
             items(sections.filter { it.modules.isNotEmpty() || it.name.isNotEmpty() }, key = { it.id }) { s ->
