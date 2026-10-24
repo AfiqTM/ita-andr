@@ -15,8 +15,8 @@ import kotlinx.coroutines.launch
 
 val LocalApp = staticCompositionLocalOf<AppState> { error("AppState not provided") }
 
-private const val ALLOWED_NAME = "Najad Ahmed"
-private const val NOT_ALLOWED = "This app is only available for the account of $ALLOWED_NAME."
+private val ALLOWED_NAMES = listOf("Najad Ahmed", "Muhammad Afiq")
+private const val NOT_ALLOWED = "Your name is not allowed to use the app"
 
 class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
     var loggedIn by mutableStateOf(MoodleAPI.token.isNotEmpty())
@@ -38,10 +38,11 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
         if (loggedIn) viewModelScope.launch { refreshSite() }
     }
 
-    /** Only Moodle accounts whose full name contains this (any case) may use the app. */
+    /** Only Moodle accounts whose full name contains one of these names (any case) may use the app. */
     private fun isAllowed(info: SiteInfo): Boolean {
         fun norm(t: String) = t.trim().replace(Regex("\\s+"), " ").lowercase()
-        return norm(info.fullname).contains(norm(ALLOWED_NAME))
+        val name = norm(info.fullname)
+        return ALLOWED_NAMES.any { name.contains(norm(it)) }
     }
 
     suspend fun signIn(s: Session) {
