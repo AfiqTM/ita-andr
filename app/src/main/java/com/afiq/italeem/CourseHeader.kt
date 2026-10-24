@@ -110,6 +110,12 @@ fun CourseBackdrop(scrollDp: Float, visible: Float, modifier: Modifier = Modifie
         }) {
         Image(painterResource(if (t.light) R.drawable.course_header_light else R.drawable.course_header), null,
             Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = ColorFilter.colorMatrix(sat))
+        // Dark scrim so the tab row and header text stay readable over the bright photo (dark themes only).
+        // Tune the two alpha values: higher = darker.
+        if (!t.light) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = 0.45f), 0.5f to Color.Black.copy(alpha = 0.32f), 1f to Color.Black.copy(alpha = 0.25f))))
+        }
         t.coverTint?.let { tint ->
             Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF000000 or tint).copy(alpha = 0.35f), blendMode = BlendMode.Multiply) })
         }
