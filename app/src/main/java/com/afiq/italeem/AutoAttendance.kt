@@ -361,8 +361,6 @@ fun AutoAttendanceScreen(back: () -> Unit) {
                     }
                     T("Submits your attendance for you in subjects where you have to press \"Submit attendance\" yourself. " +
                         "It happens at a random moment inside a 15-minute window you choose. Off by default.", Theme.muted, 12)
-                    if (st.master) T("Runs on this phone, no server. The phone is woken once per class, only when a submission is due, so it uses almost no battery. " +
-                        "Android may delay it a few minutes; the app keeps trying for 10 minutes after the window.", Theme.muted, 12)
                 }
                 if (st.master) {
                     val current = st.configs.filter { it.past != true }
