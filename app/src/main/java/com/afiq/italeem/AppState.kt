@@ -15,6 +15,9 @@ import kotlinx.coroutines.launch
 
 val LocalApp = staticCompositionLocalOf<AppState> { error("AppState not provided") }
 
+private const val ALLOWED_NAME = "Najad Ahmed"
+private const val NOT_ALLOWED = "This app is only available for the account of $ALLOWED_NAME."
+
 class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
     var loggedIn by mutableStateOf(MoodleAPI.token.isNotEmpty())
         private set
@@ -35,11 +38,20 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
         if (loggedIn) viewModelScope.launch { refreshSite() }
     }
 
+    /** Only Moodle accounts whose full name contains this (any case) may use the app. */
+    private fun isAllowed(info: SiteInfo): Boolean {
+        fun norm(t: String) = t.trim().replace(Regex("\\s+"), " ").lowercase()
+        return norm(info.fullname).contains(norm(ALLOWED_NAME))
+    }
+
     suspend fun signIn(s: Session) {
         MoodleAPI.token = s.token
         MoodleAPI.privateToken = s.privateToken
         try {
-            site = MoodleAPI.siteInfo().also { Prefs.saveSite(it) }
+            val info = MoodleAPI.siteInfo()
+            if (!isAllowed(info)) throw APIError(NOT_ALLOWED)
+            Prefs.saveSite(info)
+            site = info
         } catch (e: Exception) {
             MoodleAPI.token = ""
             MoodleAPI.privateToken = null
@@ -53,7 +65,10 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
 
     suspend fun refreshSite() {
         try {
-            site = MoodleAPI.siteInfo().also { Prefs.saveSite(it) }
+            val info = MoodleAPI.siteInfo()
+            if (!isAllowed(info)) { signOut(); loginError = NOT_ALLOWED; return }
+            Prefs.saveSite(info)
+            site = info
         } catch (e: CancellationException) {
             throw e
         } catch (e: APIError) {
