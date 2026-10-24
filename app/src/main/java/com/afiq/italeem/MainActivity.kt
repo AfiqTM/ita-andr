@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
 
 private enum class Tab(val label: String) {
     COURSES("My courses"),
-    ASSIGNMENTS("Assignments"),
+    ASSIGNMENTS("Tasks"),
     ALERTS("Alerts"),
     WEBSITE("Website"),
     OTHERS("Others")
@@ -136,7 +136,7 @@ private enum class Tab(val label: String) {
 private fun TabGlyph(tab: Tab, tint: Color, label: String) {
     when (tab) {
         Tab.ALERTS -> Icon(Icons.Filled.Notifications, label, tint = tint, modifier = Modifier.size(26.dp))
-        Tab.WEBSITE -> Icon(Icons.Filled.Public, label, tint = tint, modifier = Modifier.size(26.dp))
+        Tab.WEBSITE -> Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_website_tab), label, tint = tint, modifier = Modifier.size(26.dp))
         else -> Canvas(Modifier.size(24.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             val u = size.width / 24f
             when (tab) {
@@ -199,6 +199,11 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
             is DriveFolderRoute -> nav.navigate(r)
             is DriveFileRoute -> nav.navigate(r)
             is OfflineRoute -> nav.navigate(r)
+            is AutoAttendanceRoute -> nav.navigate(r)
+            is SemesterResourcesRoute -> nav.navigate(r)
+            is StudyPlanRoute -> nav.navigate(r)
+            is PdfRoute -> nav.navigate(r)
+            is GroupRoute -> nav.navigate(r)
             is QuizRoute -> nav.navigate(r)
             is AlertRoute -> nav.navigate(r)
             else -> Unit
@@ -221,6 +226,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         app.notifs.refresh(uid)
         app.assignments.load(uid)
         tryOrNull { AttendanceSync.refresh(uid) }
+        tryOrNull { AutoAttendance.refreshAndPlan(uid) }   // Auto Attendance: new sessions, then re-arm the one background job
         tryOrNull { OfflineQueue.flush() }   // changes made offline, if the phone is online now
         // the full offline download (about every 3 days; the app keeps going after you leave the screen)
         OfflineCache.appScope.launch { tryOrNull { OfflinePrefetch.run(uid) } }
@@ -289,6 +295,11 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         }
         composable<DriveFileRoute> { e -> val r = e.toRoute<DriveFileRoute>(); DriveFileScreen(DriveRef(r.id, r.name, r.mimeType), back) }
         composable<OfflineRoute> { OfflineSupportScreen(back) }
+        composable<AutoAttendanceRoute> { AutoAttendanceScreen(back) }
+        composable<SemesterResourcesRoute> { SemesterResourcesScreen(back, go) }
+        composable<StudyPlanRoute> { StudyPlanScreen(back) }
+        composable<PdfRoute> { e -> val r = e.toRoute<PdfRoute>(); PdfScreen(r.asset, r.title, back) }
+        composable<GroupRoute> { e -> val r = e.toRoute<GroupRoute>(); GroupScreen(r.courseId, r.groupId, r.name, back, go) }
         composable<QuizRoute> { e -> val r = e.toRoute<QuizRoute>(); QuizScreen(r.courseId, r.cmid, r.name, r.url, back, go) }
         composable<AlertRoute> { e -> val r = e.toRoute<AlertRoute>(); AlertDetailScreen(r.title, r.body, r.time, r.url, back, go) }
         composable<ChatOpenRoute> { e -> val r = e.toRoute<ChatOpenRoute>(); ChatOpenScreen(r.userid, r.name, r.imageUrl, back) }

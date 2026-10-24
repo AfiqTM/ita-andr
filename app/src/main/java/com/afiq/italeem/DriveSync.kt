@@ -41,13 +41,25 @@ data class SyncTodo(
 @Serializable data class SyncCams(val updated: Long = 0, val groups: List<CamsGroup> = emptyList())
 @Serializable data class SyncList(val updated: Long = 0, val list: List<DriveRef> = emptyList())
 
+/** The Study Plan Tracker: the plan read from the PDF, the ticks, the field-elective placement and the student type. */
+@Serializable
+data class SyncStudy(
+    val updated: Long = 0,
+    val plan: StudyPlan? = null,
+    val taken: List<String> = emptyList(),
+    val picks: Map<String, String> = emptyMap(),
+    val student: String = "Malaysian",
+    val concentration: String? = null
+)
+
 @Serializable
 data class SyncDoc(
     val version: Int = 1,
     val todos: List<SyncTodo> = emptyList(),
     val cams: Map<String, SyncCams> = emptyMap(),
     val pins: SyncList? = null,
-    val subj: Map<String, SyncList> = emptyMap()
+    val subj: Map<String, SyncList> = emptyMap(),
+    val study: SyncStudy? = null
 )
 
 sealed class SyncState {
@@ -165,7 +177,7 @@ object DriveSync {
         val subj = HashMap<String, SyncList>()
         for ((cid, list) in DriveLibrary.bySubject) subj[cid] = SyncList(DriveLibrary.subjectUpdated[cid] ?: 1L, list)
         for ((cid, at) in DriveLibrary.subjectUpdated) if (cid !in subj) subj[cid] = SyncList(at, emptyList())
-        return SyncDoc(todos = todos, cams = cams, pins = SyncList(DriveLibrary.pinsUpdated, DriveLibrary.pins), subj = subj)
+        return SyncDoc(todos = todos, cams = cams, pins = SyncList(DriveLibrary.pinsUpdated, DriveLibrary.pins), subj = subj, study = StudyPlanStore.syncSnapshot())
     }
 
     /** Newer copy of every item wins. Returns the merged document, whether this device must change, and whether Drive must change. */
@@ -217,7 +229,15 @@ object DriveSync {
             rp != null -> { applyLocal = true; rp }
             else -> null
         }
-        return Triple(SyncDoc(todos = todos, cams = cams, pins = pins, subj = subj), applyLocal, push)
+        // study plan: the newer copy wins
+        val ls = local.study; val rs = remote.study
+        val study: SyncStudy? = when {
+            ls != null && rs != null -> if (rs.updated > ls.updated) { applyLocal = true; rs } else { if (ls.updated > rs.updated) push = true; ls }
+            ls != null -> { push = true; ls }
+            rs != null -> { applyLocal = true; rs }
+            else -> null
+        }
+        return Triple(SyncDoc(todos = todos, cams = cams, pins = pins, subj = subj, study = study), applyLocal, push)
     }
 
     private fun apply(doc: SyncDoc) {
@@ -232,6 +252,7 @@ object DriveSync {
         TodoStore.applySync(items)
         for ((key, c) in doc.cams) key.toIntOrNull()?.let { CamsStore.applySync(it, c.groups, c.updated) }
         DriveLibrary.applySync(doc.pins?.let { it.list to it.updated }, doc.subj.mapValues { it.value.list to it.value.updated })
+        doc.study?.let { StudyPlanStore.applySync(it) }
         appliedTick++
     }
 }

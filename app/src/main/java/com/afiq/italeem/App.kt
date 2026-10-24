@@ -12,6 +12,7 @@ class App : Application() {
             MoodleAPI.token = it.token
             MoodleAPI.privateToken = it.privateToken
             SyncScheduler.schedule(this)
+            AutoAttendance.resume()      // WorkManager matches the saved Auto Attendance plan
         }
         Notifier.setup(this)
         OfflineQueue.start(this)

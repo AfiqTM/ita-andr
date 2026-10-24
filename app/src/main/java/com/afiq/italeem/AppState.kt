@@ -94,6 +94,7 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
 
     fun signOut() {
         SyncScheduler.cancel(ctxApp)
+        AutoAttendance.reset(ctxApp)   // nothing may be submitted for the next person
         androidx.work.WorkManager.getInstance(ctxApp).cancelUniqueWork(OfflineFileStore.WORK)
         Prefs.deleteSession()
         Prefs.deleteSite()

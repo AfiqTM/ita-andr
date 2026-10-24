@@ -70,4 +70,6 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.1.0")
     // Google Drive sign-in (Authorization API; matched to your Android OAuth client by package name + SHA-1)
     implementation("com.google.android.gms:play-services-auth:21.2.0")
+    // Reads the text of a study plan PDF (Study Plan Tracker)
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 }

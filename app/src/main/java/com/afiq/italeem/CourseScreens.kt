@@ -47,14 +47,16 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 
-enum class CourseTab(val label: String) { COURSE("Course"), PARTICIPANTS("Participants"), DRIVE("My Drive"), TODO("To-Do"), GRADES("Grades") }
+enum class CourseTab(val label: String) { COURSE("Course"), PARTICIPANTS("Participants"), GROUPS("Groups"), DRIVE("My Drive"), TODO("To-Do"), GRADES("Grades") }
 
 @Composable
 fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go) {
     // My Drive / To-Do only appear when something is saved for this subject (same as the iOS app)
     val driveCount = DriveLibrary.files(courseId).size
     val todoCount = TodoStore.visible().count { it.completedAt == null && it.courseId == courseId }
-    val tabs = CourseTab.values().filter { (it != CourseTab.DRIVE || driveCount > 0) && (it != CourseTab.TODO || todoCount > 0) }
+    // Groups sits next to Participants when the course has a Group Selection activity (remembered, so the tab row does not jump)
+    val groups = rememberCourseGroups(courseId)
+    val tabs = CourseTab.values().filter { (it != CourseTab.DRIVE || driveCount > 0) && (it != CourseTab.TODO || todoCount > 0) && (it != CourseTab.GROUPS || groups.show) }
     // Swipe sideways to go to the next / previous tab (Course > Participants > Grades ...); tapping a label slides there too
     val pager = rememberPagerState(pageCount = { tabs.size })
     val scope = rememberCoroutineScope()
@@ -79,8 +81,9 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
             }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { tabs.getOrNull(it)?.name ?: it.toString() }) { i ->
                 when (tabs.getOrNull(i) ?: CourseTab.COURSE) {
-                    CourseTab.COURSE -> CourseContent(courseId, go)
+                    CourseTab.COURSE -> CourseContent(courseId, title, go)
                     CourseTab.PARTICIPANTS -> Participants(courseId, go)
+                    CourseTab.GROUPS -> CourseGroupsTab(courseId, groups.modules, go)
                     CourseTab.DRIVE -> CourseDriveTab(courseId, go)
                     CourseTab.GRADES -> Grades(courseId)
                     CourseTab.TODO -> TodoList(courseId)
@@ -91,7 +94,7 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
 }
 
 @Composable
-private fun CourseContent(courseId: Int, go: Go) {
+private fun CourseContent(courseId: Int, title: String, go: Go) {
     var sections by remember { mutableStateOf<List<CourseSection>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -103,12 +106,14 @@ private fun CourseContent(courseId: Int, go: Go) {
         loading = false
     }
     SavedFirstEffect(courseId) { load() }
+    LaunchedEffect(courseId) { CourseCatalog.loadIfNeeded() }
 
     Refreshable(onRefresh = { load() }, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            error?.let { e -> item { T(e, Theme.muted, 13) } }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            item { CourseHeader(CourseCatalog.courses.firstOrNull { it.id == courseId }, courseId, title, go) }
+            error?.let { e -> item { T(e, Theme.muted, 13, modifier = Modifier.padding(horizontal = 16.dp)) } }
             items(sections.filter { it.modules.isNotEmpty() || it.name.isNotEmpty() }, key = { it.id }) { s ->
-                SectionCard(courseId, s, go)
+                Box(Modifier.padding(horizontal = 16.dp)) { SectionCard(courseId, s, go) }
             }
             if (loading) item { Spinner() }
         }

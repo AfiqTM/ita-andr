@@ -28,5 +28,11 @@ typealias Go = (Any) -> Unit
 @Serializable data class DriveFileRoute(val id: String, val name: String, val mimeType: String)
 @Serializable data class QuizRoute(val courseId: Int, val cmid: Int, val name: String, val url: String)
 @Serializable object OfflineRoute
+@Serializable object AutoAttendanceRoute
+@Serializable object SemesterResourcesRoute
+@Serializable object StudyPlanRoute
+@Serializable data class PdfRoute(val asset: String, val title: String)
+/** A course's group activity (Moodle groups), opened from the course's Groups tab */
+@Serializable data class GroupRoute(val courseId: Int, val groupId: Int, val name: String)
 /** An alert (usually an announcement) shown from its own text, inside the app */
 @Serializable data class AlertRoute(val title: String, val body: String, val time: Long, val url: String)

@@ -121,7 +121,12 @@ object FlexBoolSerializer : KSerializer<Boolean> {
     val percentageformatted: String? = null
 )
 
-@Serializable data class Person(val id: Int, val fullname: String, val profileimageurlsmall: String? = null)
+@Serializable data class Person(
+    val id: Int, val fullname: String, val profileimageurlsmall: String? = null,
+    val profileimageurl: String? = null,
+    val groups: List<UPGroup>? = null,      // the course groups the participant is in (Groups tab)
+    val roles: List<UPRole>? = null         // course roles (course page header: lecturers)
+)
 
 @Serializable data class AssignResp(val courses: List<AssignCourse> = emptyList())
 @Serializable data class AssignCourse(val id: Int, val assignments: List<Assign> = emptyList())
@@ -203,7 +208,7 @@ object FlexBoolSerializer : KSerializer<Boolean> {
 
 // Other people's profiles
 @Serializable data class UPField(val name: String? = null, val value: String? = null, val shortname: String? = null)
-@Serializable data class UPGroup(val id: Int? = null, val name: String? = null)
+@Serializable data class UPGroup(val id: Int? = null, val name: String? = null, val description: String? = null)
 @Serializable data class UPRole(val roleid: Int? = null, val name: String? = null, val shortname: String? = null)
 @Serializable data class UPCourse(val id: Int, val fullname: String? = null, val shortname: String? = null)
 @Serializable data class UPBadge(val id: Int, val name: String? = null, val badgeurl: String? = null)

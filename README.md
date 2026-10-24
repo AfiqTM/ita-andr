@@ -75,3 +75,12 @@ Not ported yet:
 ### Installing over an older build
 
 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` is about the *signing key*, not the version. Without `italeem.keystore` in the repo root, every GitHub Actions run signs with a new random debug key, so no two CI builds can update each other. Add your `debug.keystore` as `italeem.keystore` (see above) once, uninstall the old app once (`adb uninstall com.afiq.italeem`), and every later build installs over the previous one.
+
+## Added in the fifth round (iOS 1.4 features)
+
+* **Auto Attendance** (Others > Academic Tools): no server on Android. WorkManager holds one request for the earliest due class (`AutoAttendanceWorker.kt`), so nothing polls and the phone is only woken when a submission is due; a once-a-day light request and app start re-read the attendance pages. It presses "Submit attendance" with the app's own web session.
+* **Study Plan Tracker** (`StudyPlan.kt`, `StudyPlanReader.kt`): reads a study-plan PDF on the phone (PDFBox), checks it against the totals the PDF prints, tick tracking, concentration picker, Google Drive sync with the to-dos.
+* **Semester Resources**: bundled PDFs (`assets/semester`), rendered with `PdfRenderer`, shareable.
+* **Groups** (`Groups.kt`): a Groups tab next to Participants when the course has a Group Selection activity; join / switch / leave (choicegroup web services, or a quiet form post for the groupselect plugin).
+* **Course header** (`CourseHeader.kt`): photo, course code, subject and lecturers (saved per course).
+* Others tab sections, "Tasks" tab name, website tab icon.

@@ -202,7 +202,7 @@ fun AssignmentsTabScreen(go: Go) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        TabTitle("Assignments")
+        TabTitle("Tasks")
         Refreshable(onRefresh = { model.load(uid) }, modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 item {
