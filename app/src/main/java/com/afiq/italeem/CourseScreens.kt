@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Forum
@@ -170,6 +171,7 @@ private fun iconFor(modname: String): ImageVector = when (modname) {
     "quiz" -> Icons.Outlined.HelpOutline
     "page" -> Icons.Outlined.Article
     "attendance" -> Icons.Outlined.CheckCircle
+    "choicegroup", "groupselect" -> Icons.Outlined.Groups
     else -> Icons.Outlined.GridView
 }
 
@@ -199,7 +201,8 @@ private fun ModuleRow(courseId: Int, m: Module, go: Go) {
                     val f = m.contents?.firstOrNull()?.fileurl
                     if (f != null) go(FileRoute(MoodleAPI.fileURL(f), m.name)) else web()
                 }
-                else -> web()
+                // Group Selection (choicegroup / groupselect): the same in-app screen as the Groups tab
+                else -> if (CourseGroups.isSelection(m)) go(GroupRoute(courseId, m.id, m.name)) else web()
             }
         }).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
