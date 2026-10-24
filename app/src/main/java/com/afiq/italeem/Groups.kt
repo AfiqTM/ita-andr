@@ -1,5 +1,10 @@
 package com.afiq.italeem
 
+import android.annotation.SuppressLint
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,8 +30,13 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
+import org.json.JSONObject
+import org.json.JSONTokener
+import kotlin.coroutines.resume
 import okhttp3.FormBody
 import okhttp3.Request
 
@@ -283,9 +293,15 @@ fun GroupChoice(courseId: Int, module: Module, go: Go) {
         when (r) {
             is GroupActionResult.Done -> {
                 overridden = false
-                if (joining) open = open + e.id
-                message = if (joining) "You joined ${e.name}." else "You left ${e.name}."
                 load()
+                // trust the site's own member list, not just the page that came back
+                val inNow = groups.firstOrNull { it.id == e.id }?.members?.any { it.id == myId } == true
+                if (inNow == joining) {
+                    if (joining) open = open + e.id
+                    message = if (joining) "You joined ${e.name}." else "You left ${e.name}."
+                } else {
+                    message = "The site didn't confirm the change yet. Pull down to refresh, or use the website."
+                }
             }
             is GroupActionResult.Manual -> { message = r.why; go(WebRoute(target, module.name)) }
         }
@@ -405,46 +421,116 @@ sealed class GroupActionResult {
     class Manual(val why: String) : GroupActionResult()
 }
 
-/** Loads the plugin's select / unselect page (logged in), presses its confirm button with a form post and reports back.
- *  Hands over to the visible web page when the page needs something it cannot do (a group password, a full group,
- *  a signed-out session). No browser opens. */
+/** Joins / leaves through the website's own select / unselect page, driven by a hidden WebView (nothing is shown, no
+ *  browser opens; same idea as the iOS app). It shares the site's cookie session, loads the page, presses the page's
+ *  own confirm button, then reads the page that comes back. Hands over to the visible web page when the page needs
+ *  something it cannot do (a group password, a full group, a signed-out session) or nothing answers in time. */
 object GroupSelectAction {
-    private class Page(val url: String, val text: String)
+    private const val TIMEOUT_MS = 45_000L
 
-    private suspend fun get(url: String): Page? = withContext(Dispatchers.IO) {
-        MoodleAPI.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
-            if (r.request.url.encodedPath.contains("/login/")) null else Page(r.request.url.toString(), r.body?.string() ?: "")
-        }
+    // Step 1, on the confirm page: press the form that posts to the plugin and carries the session key.
+    private const val CONFIRM_JS = """(function(){
+        var forms = Array.prototype.slice.call(document.querySelectorAll('form'));
+        var form = forms.filter(function(f){
+            return /groupselect/i.test(f.getAttribute('action') || '') && f.querySelector('input[name="sesskey"]');
+        })[0];
+        if (!form) return JSON.stringify({s: 'noform'});
+        if (form.querySelector('input[type="password"],input[name="grouppassword"]')) return JSON.stringify({s: 'password'});
+        var btn = form.querySelector('button[type="submit"],input[type="submit"]');
+        if (btn) btn.click(); else form.submit();
+        return JSON.stringify({s: 'clicked'});
+    })()"""
+
+    // Step 2, on the page that comes back: did the site complain, or is the confirm page still there?
+    private const val RESULT_JS = """(function(){
+        var e = document.querySelector('.alert-danger, .alert-error, .errorbox, .notifyproblem, [data-rel="fatalerror"]');
+        var still = !!document.querySelector('form[action*="groupselect"] input[name="sesskey"]') && /[?&](un)?select=/.test(location.search);
+        return JSON.stringify({err: e ? (e.innerText || '').trim().slice(0, 200) : '', still: still});
+    })()"""
+
+    private fun hasSession(): Boolean = CookieManager.getInstance().getCookie(Site.URL)?.contains("MoodleSession") == true
+
+    private fun parse(raw: String?): JSONObject? {
+        if (raw == null) return null
+        return try { (JSONTokener(raw).nextValue() as? String)?.let { JSONObject(it) } } catch (e: Exception) { null }
     }
-    private fun decode(s: String) = s.replace("&amp;", "&").replace(Regex("&#0*38;"), "&").replace("&quot;", "\"").replace(Regex("&#0*39;"), "'")
 
     suspend fun run(target: String, uid: Int): GroupActionResult {
-        try {
-            var page = get(target)
-            if (page == null) {
-                val al = MoodleAPI.autologin(target, uid)
-                if (al != target) page = get(al)
-            }
-            if (page == null) return GroupActionResult.Manual("You're signed out. Sign in on the Website tab, then try again.")
-            val form = Regex("<form\\b[^>]*action=\"([^\"]*groupselect[^\"]*)\"[^>]*>([\\s\\S]*?)</form>", RegexOption.IGNORE_CASE).findAll(page.text)
-                .firstOrNull { it.groupValues[2].contains("name=\"sesskey\"") && !Regex("type=\"password\"|name=\"grouppassword\"", RegexOption.IGNORE_CASE).containsMatchIn(it.groupValues[2]) }
-                ?: return GroupActionResult.Manual("This group needs one more step. Finish it on this page.")
-            val action = java.net.URL(java.net.URL(page.url), decode(form.groupValues[1])).toString()
-            val body = FormBody.Builder()
-            var any = false
-            for (m in Regex("<input\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(form.groupValues[2])) {
-                fun attr(n: String) = Regex("\\b$n=\"([^\"]*)\"", RegexOption.IGNORE_CASE).find(m.value)?.groupValues?.get(1)
-                val type = (attr("type") ?: "text").lowercase(); val name = attr("name") ?: continue
-                if (type == "hidden" || type == "submit") { body.add(name, decode(attr("value") ?: "")); any = true }
-            }
-            if (!any) return GroupActionResult.Manual("This group needs one more step. Finish it on this page.")
-            val ok = withContext(Dispatchers.IO) {
-                MoodleAPI.client.newCall(Request.Builder().url(action).post(body.build()).build()).execute().use {
-                    it.code < 400 && !it.request.url.encodedPath.contains("/login/")
-                }
-            }
-            return if (ok) GroupActionResult.Done else GroupActionResult.Manual("The site refused it. Finish it on this page.")
+        return try {
+            // a live cookie session is used as is; otherwise one auto-login key (Moodle limits these, see MoodleAPI.autologin)
+            val first = if (hasSession()) target else MoodleAPI.autologin(target, uid)
+            withTimeoutOrNull(TIMEOUT_MS) { drive(first, target, uid) }
+                ?: GroupActionResult.Manual("The site took too long to answer. Finish it on this page.")
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { return GroupActionResult.Manual("Couldn't reach the site (${e.message}).") }
+        catch (e: Exception) { GroupActionResult.Manual("Couldn't reach the site (${e.message}).") }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private suspend fun drive(first: String, target: String, uid: Int): GroupActionResult = withContext(Dispatchers.Main) {
+        val wv = WebView(Prefs.appContext)
+        try {
+            suspendCancellableCoroutine<GroupActionResult> { cont ->
+                // stage: 0 = waiting for the confirm page, -1 = reading it, 1 = confirm pressed (waiting for the answer)
+                var stage = 0
+                var done = false
+                var retriedLogin = false
+                var reloadedTarget = false
+                val targetPath = Uri.parse(target).path ?: ""
+                fun finish(r: GroupActionResult) { if (!done) { done = true; if (cont.isActive) cont.resume(r) } }
+
+                wv.settings.javaScriptEnabled = true
+                wv.settings.domStorageEnabled = true
+                CookieManager.getInstance().apply { setAcceptCookie(true); setAcceptThirdPartyCookies(wv, true) }
+                wv.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        if (done || url == null || url == "about:blank") return
+                        val path = Uri.parse(url).path ?: ""
+                        if (path.contains("/login/")) {
+                            // the session was not accepted: one more auto-login key, then give up to the visible page
+                            if (retriedLogin || stage != 0 || MoodleAPI.privateToken == null || MoodleAPI.autologinWait > 0) {
+                                finish(GroupActionResult.Manual("You're signed out. Sign in on the Website tab, then try again.")); return
+                            }
+                            retriedLogin = true
+                            launch {
+                                val u = MoodleAPI.autologin(target, uid, force = true)
+                                if (u == target) finish(GroupActionResult.Manual("You're signed out. Sign in on the Website tab, then try again."))
+                                else view.loadUrl(u)
+                            }
+                            return
+                        }
+                        when (stage) {
+                            0 -> {
+                                if (path != targetPath) {   // e.g. the landing page after auto-login: go to the select page itself
+                                    if (!reloadedTarget) { reloadedTarget = true; view.loadUrl(target) }
+                                    else finish(GroupActionResult.Manual("This group needs one more step. Finish it on this page."))
+                                    return
+                                }
+                                stage = -1
+                                view.evaluateJavascript(CONFIRM_JS) { raw ->
+                                    when (parse(raw)?.optString("s")) {
+                                        "clicked" -> stage = 1
+                                        "password" -> finish(GroupActionResult.Manual("This group needs a password. Finish it on this page."))
+                                        else -> finish(GroupActionResult.Manual("This group needs one more step. Finish it on this page."))
+                                    }
+                                }
+                            }
+                            1 -> view.evaluateJavascript(RESULT_JS) { raw ->
+                                val o = parse(raw)
+                                val err = o?.optString("err").orEmpty()
+                                when {
+                                    err.isNotEmpty() -> finish(GroupActionResult.Manual(err))
+                                    o?.optBoolean("still") == true -> finish(GroupActionResult.Manual("The site didn't accept it. Finish it on this page."))
+                                    else -> finish(GroupActionResult.Done)
+                                }
+                            }
+                        }
+                    }
+                }
+                wv.loadUrl(first)
+            }
+        } finally {
+            wv.stopLoading()
+            wv.destroy()
+        }
     }
 }
