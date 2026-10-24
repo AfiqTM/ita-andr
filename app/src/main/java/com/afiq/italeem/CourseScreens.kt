@@ -36,6 +36,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -101,7 +108,9 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
                     }
                 }
             }
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { tabs.getOrNull(it)?.name ?: it.toString() }) { i ->
+            // content fades out softly as it scrolls up under the tab row (on the Course tab only once it has started scrolling)
+            val fadeAmount = courseVis * (scrollDp / 24f).coerceIn(0f, 1f) + (1f - courseVis)
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().topFade(22.dp, fadeAmount), key = { tabs.getOrNull(it)?.name ?: it.toString() }) { i ->
                 when (tabs.getOrNull(i) ?: CourseTab.COURSE) {
                     CourseTab.COURSE -> CourseContent(courseId, title, go) { scrollDp = it }
                     CourseTab.PARTICIPANTS -> Participants(courseId, go)
@@ -114,6 +123,18 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
         }
     }
 }
+
+/** Fades the top [height] of whatever is drawn (0 = no fade, 1 = fully transparent at the very top). */
+private fun Modifier.topFade(height: Dp, amount: Float): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (amount > 0f) {
+            val h = height.toPx()
+            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 1f - amount), 1f to Color.Black, startY = 0f, endY = h),
+                size = Size(size.width, h), blendMode = BlendMode.DstIn)
+        }
+    }
 
 @Composable
 private fun CourseContent(courseId: Int, title: String, go: Go, onScroll: (Float) -> Unit) {
