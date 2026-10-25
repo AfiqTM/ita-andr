@@ -70,6 +70,7 @@ class WebState {
     var canGoForward by mutableStateOf(false)
     var url by mutableStateOf<String?>(null)
     var notice by mutableStateOf<String?>(null)
+    var lastConsole: String? = null      // the page's last JavaScript error, for the "blank page" notice
 }
 
 /** Number of web pages on screen. While it is above 0 the theme's overlay effects are not drawn over the site (ThemeOverlay). */
@@ -123,9 +124,35 @@ private class SiteClient(
         state.loading = true; state.url = url; sync(view)
     }
 
+    private var blankRetriedFor: String? = null
+
     override fun onPageFinished(view: WebView, url: String?) {
         state.loading = false; state.url = url; sync(view)
         if (url != null) onFinished(url)
+        checkBlank(view, url)
+    }
+
+    // A page that "finished" but shows nothing (the white screen): reload it once, then say what was seen
+    private fun checkBlank(view: WebView, url: String?) {
+        if (url == null || url.startsWith("about:")) return
+        view.postDelayed({
+            view.evaluateJavascript(
+                "(function(){var b=document.body;return (b?b.innerText.trim().length:-1)+'|'+document.documentElement.outerHTML.length+'|'+(b?b.querySelectorAll('img,canvas,video,svg,iframe,input').length:0)})()"
+            ) { raw ->
+                val p = (raw ?: "").trim('"').split("|")
+                val text = p.getOrNull(0)?.toIntOrNull() ?: return@evaluateJavascript
+                val html = p.getOrNull(1)?.toIntOrNull() ?: 0
+                val media = p.getOrNull(2)?.toIntOrNull() ?: 0
+                if (text > 0 || media > 0 || view.url != url) return@evaluateJavascript
+                if (blankRetriedFor != url) {
+                    blankRetriedFor = url
+                    view.reload()
+                } else {
+                    val err = state.lastConsole?.let { " Page error: $it" } ?: ""
+                    state.notice = "This page loaded blank (${Uri.parse(url).path}, $html characters of HTML).$err Try Reload or \"Open in browser\"."
+                }
+            }
+        }, 1500)
     }
 
     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) { sync(view) }
@@ -184,6 +211,13 @@ private class SiteChrome(
     private val chooser: () -> ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Boolean)?
 ) : WebChromeClient() {
     override fun onProgressChanged(view: WebView, newProgress: Int) { state.progress = newProgress / 100f }
+
+    override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+        if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+            state.lastConsole = "${m.message().take(160)} (${(m.sourceId() ?: "").substringAfterLast('/').take(40)}:${m.lineNumber()})"
+        }
+        return false
+    }
 
     // <input type=file> on the site opens the system picker (MainActivity owns the launcher)
     override fun onShowFileChooser(webView: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
