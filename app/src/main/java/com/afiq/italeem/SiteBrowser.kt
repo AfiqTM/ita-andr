@@ -104,6 +104,10 @@ private fun WebView.configureForSite() {
         allowContentAccess = false
         mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         noDarkening()
+        // The default user agent says "; wv" and "Version/4.0": it marks the page as an app's web view. Some sites (login flows,
+        // bot checks) then answer such a view with a script that fails, which is a white page that works fine in the browser.
+        // This is the user agent of the same Chrome, without those two markers.
+        userAgentString = userAgentString.replace("; wv", "").replace(Regex(" Version/\\d+(\\.\\d+)*"), "")
     }
     setBackgroundColor(AndroidColor.WHITE)
     CookieManager.getInstance().apply {
