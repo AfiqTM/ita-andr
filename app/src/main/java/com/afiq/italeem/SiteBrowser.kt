@@ -13,7 +13,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.view.ViewGroup
+import android.net.http.SslError
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceResponse
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -110,7 +114,8 @@ private fun WebView.configureForSite() {
 private class SiteClient(
     private val appCtx: Context,
     private val state: WebState,
-    private val onFinished: (String) -> Unit = {}
+    private val onFinished: (String) -> Unit = {},
+    private val onGone: (WebView) -> Unit = {}
 ) : WebViewClient() {
     private fun sync(v: WebView) { state.canGoBack = v.canGoBack(); state.canGoForward = v.canGoForward() }
 
@@ -136,6 +141,34 @@ private class SiteClient(
             } else Intent(Intent.ACTION_VIEW, u)
             appCtx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) { /* no app for it */ }
+        return true
+    }
+
+    // A certificate the phone doesn't accept (some Wi-Fi / mobile networks re-sign traffic) used to leave a silent white page
+    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+        handler.cancel()
+        val why = when (error.primaryError) {
+            SslError.SSL_UNTRUSTED -> "not trusted"
+            SslError.SSL_EXPIRED -> "expired"
+            SslError.SSL_IDMISMATCH -> "name mismatch"
+            SslError.SSL_NOTYETVALID -> "not valid yet (check the phone's date and time)"
+            else -> "invalid"
+        }
+        state.notice = "This connection's security certificate is $why, so the page was blocked. Try another network, or use \"Open in browser\"."
+    }
+
+    // An error page from the site itself (403 / 500 ...) can look blank
+    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+        if (request.isForMainFrame && response.statusCode >= 400) {
+            state.notice = "The site answered HTTP ${response.statusCode} for this page. Try Reload, or open it in the browser."
+        }
+    }
+
+    // Android closed the page's renderer (crash, or memory pressure): without this the page stays white or the app closes
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        state.loading = false
+        state.notice = if (detail.didCrash()) "The page crashed, so it was reloaded." else "Android closed the page to free memory, so it was reloaded."
+        onGone(view)
         return true
     }
 
@@ -191,11 +224,24 @@ class SiteBrowser(private val appCtx: Context) {
     // context. So it is built on a wrapper whose base is the activity while the tab is on screen (bindContext).
     private val holder = MutableContextWrapper(appCtx)
 
-    val webView: WebView = WebView(holder).apply {
+    private fun build(): WebView = WebView(holder).apply {
         configureForSite()
-        webViewClient = SiteClient(appCtx, state, onFinished = { handleFinish(it) })
+        webViewClient = SiteClient(appCtx, state, onFinished = { handleFinish(it) }, onGone = { rebuild(it) })
         webChromeClient = SiteChrome(state) { onFileChooser }
         installDownloads(appCtx, state)
+    }
+
+    var webView: WebView by mutableStateOf(build())
+        private set
+
+    /** The renderer behind the page died: a new web view takes its place and goes back to the page that was open */
+    private fun rebuild(dead: WebView) {
+        if (dead !== webView) return
+        val url = wantedUrl ?: home
+        (dead.parent as? ViewGroup)?.removeView(dead)
+        try { dead.destroy() } catch (e: Exception) { }
+        webView = build()
+        webView.loadUrl(url)
     }
 
     fun bindContext(activity: Context?) { holder.setBaseContext(activity ?: appCtx) }
@@ -363,13 +409,15 @@ fun SiteBrowserScreen(browser: SiteBrowser) {
     Column(Modifier.fillMaxSize().background(Theme.bg)) {
         WebProgress(st)
         WebNotice(st)
-        AndroidView(
-            factory = {
-                (browser.webView.parent as? ViewGroup)?.removeView(browser.webView)
-                browser.webView
-            },
-            modifier = Modifier.weight(1f).fillMaxWidth()
-        )
+        key(browser.webView) {
+            AndroidView(
+                factory = {
+                    (browser.webView.parent as? ViewGroup)?.removeView(browser.webView)
+                    browser.webView
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            )
+        }
         Row(
             Modifier.fillMaxWidth().background(Theme.surface).topLine().padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -438,7 +486,11 @@ fun WebPage(url: String, modifier: Modifier = Modifier) {
                 // `c` is the activity, so dialogs, lists and the keyboard work
                 WebView(c).apply {
                     configureForSite()
-                    webViewClient = SiteClient(c.applicationContext, state)
+                    webViewClient = SiteClient(c.applicationContext, state, onGone = { v ->
+                        (v.parent as? ViewGroup)?.removeView(v)
+                        try { v.destroy() } catch (e: Exception) { }
+                        state.notice = "The page crashed or was closed by Android. Go back and open it again."
+                    })
                     webChromeClient = SiteChrome(state) { app.browser.onFileChooser }
                     installDownloads(c.applicationContext, state)
                     loadUrl(startUrl)
