@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 
 val LocalApp = staticCompositionLocalOf<AppState> { error("AppState not provided") }
 
-private val ALLOWED_NAMES = listOf("Najad Ahmed", "Muhammad Afiq", "Rasheed Hudha")
+private val ALLOWED_NAMES = listOf("Najad Ahmed", "Muhammad Afiq", "Rasheed Hudha Fathima")
 private const val NOT_ALLOWED = "Your name is not allowed to use the app"
 
 class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
