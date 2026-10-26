@@ -131,6 +131,8 @@ private class SiteClient(
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         state.loading = true; state.url = url; sync(view)
+        // the site's login form is never shown: the Chrome sign-in screen takes its place straight away
+        if ((Uri.parse(url ?: "").path ?: "").contains("/login/")) state.signInNeeded = true
     }
 
     private var blankRetriedFor: String? = null
