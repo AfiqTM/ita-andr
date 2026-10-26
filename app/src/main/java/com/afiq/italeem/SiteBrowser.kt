@@ -35,6 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -562,6 +565,15 @@ fun SiteBrowserScreen(browser: SiteBrowser) {
             }
             IconButton({ browser.webView.goForward() }, btn, enabled = st.canGoForward) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, "Forward", ic, tint = if (st.canGoForward) Theme.accent else Theme.muted.copy(alpha = 0.4f))
+            }
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(Theme.accent.copy(alpha = 0.15f))
+                    .clickable { browser.signInWithChrome(ctx) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Login, "Sign in with Chrome", Modifier.size(18.dp), tint = Theme.accent)
+                T("Sign in with Chrome", Theme.accent, 13, FontWeight.SemiBold)
             }
             Spacer(Modifier.weight(1f))
             IconButton({ if (st.loading) browser.webView.stopLoading() else browser.reload() }, btn) {
