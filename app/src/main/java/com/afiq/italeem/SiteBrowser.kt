@@ -31,6 +31,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -70,6 +71,7 @@ class WebState {
     var canGoForward by mutableStateOf(false)
     var url by mutableStateOf<String?>(null)
     var notice by mutableStateOf<String?>(null)
+    var signInNeeded by mutableStateOf(false)   // the website asks for a login the app can't do by itself: offer Chrome
     var lastConsole: String? = null      // the page's last JavaScript error, for the "blank page" notice
 }
 
@@ -88,7 +90,7 @@ private fun WebSettings.noDarkening() {
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-private fun WebView.configureForSite() {
+private fun WebView.configureForSite(popups: Boolean = false) {
     settings.apply {
         javaScriptEnabled = true
         domStorageEnabled = true
@@ -98,8 +100,11 @@ private fun WebView.configureForSite() {
         builtInZoomControls = true
         displayZoomControls = false
         textZoom = 100                       // the phone's font size doesn't resize the page
-        setSupportMultipleWindows(false)     // target="_blank" stays in this page
-        javaScriptCanOpenWindowsAutomatically = false
+        // Website tab: a sign-in that opens its own window (window.open, then talks back to the page that opened it) needs a real
+        // second window; with none, the sign-in page replaced the site and the page that opened it was lost (a white page after
+        // pressing Login). Every other page: target="_blank" stays in the same page.
+        setSupportMultipleWindows(popups)
+        javaScriptCanOpenWindowsAutomatically = popups
         allowFileAccess = false
         allowContentAccess = false
         mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -210,10 +215,14 @@ private class SiteClient(
     }
 }
 
-private class SiteChrome(
+private open class SiteChrome(
     private val state: WebState,
+    private val onPopup: ((android.os.Message) -> Boolean)? = null,
     private val chooser: () -> ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Boolean)?
 ) : WebChromeClient() {
+    override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean =
+        onPopup?.invoke(resultMsg) ?: false
+
     override fun onProgressChanged(view: WebView, newProgress: Int) { state.progress = newProgress / 100f }
 
     override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
@@ -263,10 +272,38 @@ class SiteBrowser(private val appCtx: Context) {
     private val holder = MutableContextWrapper(appCtx)
 
     private fun build(): WebView = WebView(holder).apply {
-        configureForSite()
+        configureForSite(popups = true)
         webViewClient = SiteClient(appCtx, state, onFinished = { handleFinish(it) }, onGone = { rebuild(it) })
-        webChromeClient = SiteChrome(state) { onFileChooser }
+        webChromeClient = SiteChrome(state, onPopup = { openPopup(it) }) { onFileChooser }
         installDownloads(appCtx, state)
+    }
+
+    // ---- a window the site opens itself (sign-in pop-up): shown over the page until the site closes it ----
+    var popup: WebView? by mutableStateOf(null)
+        private set
+    val popupState = WebState()
+
+    private fun openPopup(msg: android.os.Message): Boolean {
+        closePopup()
+        val w = WebView(holder).apply {
+            configureForSite()
+            webViewClient = SiteClient(appCtx, popupState)
+            webChromeClient = object : SiteChrome(popupState, chooser = { onFileChooser }) {
+                override fun onCloseWindow(window: WebView) { closePopup() }
+            }
+            installDownloads(appCtx, popupState)
+        }
+        popup = w
+        (msg.obj as WebView.WebViewTransport).webView = w
+        msg.sendToTarget()
+        return true
+    }
+
+    fun closePopup() {
+        val w = popup ?: return
+        popup = null
+        (w.parent as? ViewGroup)?.removeView(w)
+        try { w.destroy() } catch (e: Exception) { }
     }
 
     var webView: WebView by mutableStateOf(build())
@@ -312,6 +349,7 @@ class SiteBrowser(private val appCtx: Context) {
 
     suspend fun open(target: String, force: Boolean = false) {
         state.notice = null
+        state.signInNeeded = false
         retryJob?.cancel(); retryJob = null
         wantedUrl = target
         loginRetried = false
@@ -333,10 +371,11 @@ class SiteBrowser(private val appCtx: Context) {
             if (!loginRetried) {
                 loginRetried = true
                 scope.launch { recoverSession() }
-            } else if (retryJob == null) {
-                state.notice = SIGNED_OUT
+            } else {
+                state.signInNeeded = true
             }
         } else {
+            state.signInNeeded = false
             loginRetried = false
             retryJob?.cancel(); retryJob = null
             if (u.host == Site.HOST) wantedUrl = url
@@ -346,7 +385,7 @@ class SiteBrowser(private val appCtx: Context) {
 
     // The saved session is gone or expired: get a key if allowed, otherwise wait and retry on our own.
     private suspend fun recoverSession() {
-        if (MoodleAPI.privateToken == null) { state.notice = SIGNED_OUT; return }
+        if (MoodleAPI.privateToken == null) { state.signInNeeded = true; return }
         val wait = MoodleAPI.autologinWait
         if (wait > 0) { waitAndRetry(wait + 5); return }
         val u = MoodleAPI.autologin(resumeUrl, userid, force = true)
@@ -355,7 +394,7 @@ class SiteBrowser(private val appCtx: Context) {
 
     private fun waitAndRetry(seconds: Long) {
         retryJob?.cancel()
-        state.notice = "Automatic sign-in is on cooldown (Moodle allows one every 6 minutes). Retrying by itself, or sign in on this page."
+        state.signInNeeded = true
         retryJob = scope.launch {
             var delaySec = seconds
             repeat(8) {
@@ -400,12 +439,37 @@ class SiteBrowser(private val appCtx: Context) {
         cm.flush()
     }
 
+    /** Opens the site's own sign-in in Chrome; it hands a fresh token back to the app (moodlemobile://), see afterBrowserSignIn. */
+    fun signInWithChrome(ctx: Context) {
+        val uri = Uri.parse("${Site.URL}/admin/tool/mobile/launch.php").buildUpon()
+            .appendQueryParameter("service", "moodle_mobile_app")
+            .appendQueryParameter("passport", java.util.UUID.randomUUID().toString())
+            .appendQueryParameter("urlscheme", "moodlemobile")
+            .build()
+        val tab = androidx.browser.customtabs.CustomTabsIntent.Builder().build()
+        try {
+            val chrome = Intent(Intent.ACTION_VIEW, uri).setPackage("com.android.chrome")
+            if (chrome.resolveActivity(ctx.packageManager) != null) tab.intent.setPackage("com.android.chrome")
+            tab.launchUrl(ctx, uri)
+        } catch (e: Exception) {
+            state.notice = "No browser available to sign in: ${e.message}"
+        }
+    }
+
+    /** Back from Chrome with a new session: open the page again, signed in by the new key. */
+    fun afterBrowserSignIn() {
+        if (!started) return
+        state.signInNeeded = false
+        scope.launch { open(resumeUrl, force = true) }
+    }
+
     fun resetForSignOut() {
         started = false
         loginRetried = false
         wantedUrl = null
         retryJob?.cancel(); retryJob = null
         state.notice = null
+        state.signInNeeded = false
         state.loading = false
         webView.loadUrl("about:blank")
         webView.clearHistory()
@@ -442,19 +506,48 @@ fun SiteBrowserScreen(browser: SiteBrowser) {
             browser.bindContext(null)
         }
     }
-    BackHandler(enabled = st.canGoBack) { browser.webView.goBack() }
+    val pop = browser.popup
+    BackHandler(enabled = pop != null) { browser.closePopup() }
+    BackHandler(enabled = pop == null && st.canGoBack) { browser.webView.goBack() }
 
     Column(Modifier.fillMaxSize().background(Theme.bg)) {
         WebProgress(st)
         WebNotice(st)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         key(browser.webView) {
             AndroidView(
                 factory = {
                     (browser.webView.parent as? ViewGroup)?.removeView(browser.webView)
                     browser.webView
                 },
-                modifier = Modifier.weight(1f).fillMaxWidth()
+                modifier = Modifier.fillMaxSize()
             )
+        }
+        if (st.signInNeeded && pop == null) {
+            Column(
+                Modifier.fillMaxSize().background(Theme.bg).padding(28.dp),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                T("Sign in to the website", Theme.txt, 20, FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                T("You'll sign in with Chrome, then come straight back here.", Theme.muted, 14)
+                Spacer(Modifier.height(20.dp))
+                AccentButton("Sign in with Chrome", modifier = Modifier.fillMaxWidth()) { browser.signInWithChrome(ctx) }
+            }
+        }
+        if (pop != null) {
+            // the site's own window (sign-in): over the page, closed by the site or with the X
+            Column(Modifier.fillMaxSize().background(Theme.bg)) {
+                Row(Modifier.fillMaxWidth().background(Theme.surface).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ browser.closePopup() }, Modifier.size(40.dp)) { Icon(Icons.Filled.Close, "Close", Modifier.size(20.dp), tint = Theme.accent) }
+                    T("Sign in", Theme.txt, 15)
+                }
+                WebProgress(browser.popupState)
+                key(pop) {
+                    AndroidView(factory = { (pop.parent as? ViewGroup)?.removeView(pop); pop }, modifier = Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+        }
         }
         Row(
             Modifier.fillMaxWidth().background(Theme.surface).topLine().padding(horizontal = 10.dp, vertical = 2.dp),
@@ -529,7 +622,7 @@ fun WebPage(url: String, modifier: Modifier = Modifier) {
                         try { v.destroy() } catch (e: Exception) { }
                         state.notice = "The page crashed or was closed by Android. Go back and open it again."
                     })
-                    webChromeClient = SiteChrome(state) { app.browser.onFileChooser }
+                    webChromeClient = SiteChrome(state, chooser = { app.browser.onFileChooser })
                     installDownloads(c.applicationContext, state)
                     loadUrl(startUrl)
                 }.also { web = it }

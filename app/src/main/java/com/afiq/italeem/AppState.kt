@@ -85,6 +85,7 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
                 val s = MoodleAPI.parseAuthRedirect(uri)
                     ?: throw APIError("The site didn't return a login token. Mobile access may be disabled on iTa'leem.")
                 signIn(s)
+                browser.afterBrowserSignIn()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
