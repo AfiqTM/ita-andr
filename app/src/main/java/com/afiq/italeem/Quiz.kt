@@ -88,6 +88,52 @@ private data class ParsedMatchingRow(
     val selectedValue: String
 )
 
+private data class ParsedReviewChoice(
+    val label: String,
+    val selected: Boolean,
+    val isCorrect: Boolean,
+    val isIncorrect: Boolean
+)
+
+private data class ParsedReviewQuestion(
+    val promptHtml: String,
+    val choices: List<ParsedReviewChoice>,
+    val rightAnswer: String,
+    val feedback: String
+)
+
+private fun parseReviewQuestionHtml(raw: String): ParsedReviewQuestion {
+    val qtextRe = Regex("""<div[^>]*class="[^"]*qtext[^"]*"[^>]*>([\s\S]*?)</div>""", RegexOption.IGNORE_CASE)
+    val prompt = qtextRe.find(raw)?.groupValues?.get(1) ?: raw
+
+    val choices = mutableListOf<ParsedReviewChoice>()
+    val divAnswerRe = Regex("""<div[^>]*class="[^"]*\br[01]\b([^"]*)"[^>]*>([\s\S]*?)</div>""", RegexOption.IGNORE_CASE)
+    for (m in divAnswerRe.findAll(raw)) {
+        val cls = m.groupValues[1].lowercase()
+        val inner = m.groupValues[2]
+        if (!inner.contains("<input", ignoreCase = true) && !inner.contains("<label", ignoreCase = true)) continue
+        val label = inner.replace(Regex("""<input[^>]*>""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""<i[^>]*>[\s\S]*?</i>""", RegexOption.IGNORE_CASE), "")
+            .plainText.trim()
+        if (label.isEmpty()) continue
+        val selected = inner.contains("checked", ignoreCase = true)
+        val isCorrect = cls.contains("correct") && !cls.contains("incorrect")
+        val isIncorrect = cls.contains("incorrect")
+        choices.add(ParsedReviewChoice(label, selected, isCorrect, isIncorrect))
+    }
+
+    fun extractBlock(cls: String): String {
+        val re = Regex("""<div[^>]*class="[^"]*$cls[^"]*"[^>]*>([\s\S]*?)</div>""", RegexOption.IGNORE_CASE)
+        return re.find(raw)?.groupValues?.get(1)?.plainText?.trim().orEmpty()
+    }
+    val right = extractBlock("rightanswer")
+    val fb = listOf(extractBlock("specificfeedback"), extractBlock("generalfeedback"))
+        .filter { it.isNotBlank() }
+        .joinToString("\n\n")
+
+    return ParsedReviewQuestion(prompt, choices, right, fb)
+}
+
 private data class ParsedQuestion(
     val slot: Int,
     val sequenceCheckName: String?,
@@ -660,9 +706,72 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                             T("Mark: ${q.mark}", Theme.accent, 12, FontWeight.SemiBold)
                                         }
                                         q.html?.let { raw ->
-                                            val qtextRe = Regex("""<div[^>]*class="[^"]*qtext[^"]*"[^>]*>([\s\S]*?)</div>""", RegexOption.IGNORE_CASE)
-                                            val snippet = qtextRe.find(raw)?.groupValues?.get(1) ?: raw
-                                            HT(snippet, Theme.txt, 14)
+                                            val pr = remember(raw) { parseReviewQuestionHtml(raw) }
+                                            HT(pr.promptHtml, Theme.txt, 14)
+                                            if (pr.choices.isNotEmpty()) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                                                    pr.choices.forEach { ch ->
+                                                        val tint = when {
+                                                            ch.isCorrect -> Tone.green
+                                                            ch.isIncorrect -> Tone.red
+                                                            ch.selected -> Theme.accent
+                                                            else -> Theme.muted
+                                                        }
+                                                        val bg = when {
+                                                            ch.isCorrect -> Tone.green.copy(alpha = 0.14f)
+                                                            ch.isIncorrect -> Tone.red.copy(alpha = 0.14f)
+                                                            ch.selected -> Theme.accent.copy(alpha = 0.12f)
+                                                            else -> Theme.surface2
+                                                        }
+                                                        Row(
+                                                            Modifier.fillMaxWidth()
+                                                                .clip(RoundedCornerShape(10.dp))
+                                                                .background(bg)
+                                                                .border(
+                                                                    1.dp,
+                                                                    if (ch.isCorrect || ch.isIncorrect || ch.selected) tint.copy(alpha = 0.6f) else Theme.line,
+                                                                    RoundedCornerShape(10.dp)
+                                                                )
+                                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                        ) {
+                                                            Icon(
+                                                                when {
+                                                                    ch.isCorrect -> Icons.Filled.CheckCircle
+                                                                    ch.isIncorrect -> Icons.Filled.Cancel
+                                                                    ch.selected -> Icons.Filled.RadioButtonChecked
+                                                                    else -> Icons.Filled.RadioButtonUnchecked
+                                                                },
+                                                                null,
+                                                                tint = tint,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                            T(ch.label, Theme.txt, 13, if (ch.selected || ch.isCorrect) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (pr.feedback.isNotBlank()) {
+                                                Box(
+                                                    Modifier.fillMaxWidth()
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(Theme.surface2)
+                                                        .padding(10.dp)
+                                                ) {
+                                                    T(pr.feedback, Theme.txt, 12)
+                                                }
+                                            }
+                                            if (pr.rightAnswer.isNotBlank()) {
+                                                Box(
+                                                    Modifier.fillMaxWidth()
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(Tone.green.copy(alpha = 0.12f))
+                                                        .padding(10.dp)
+                                                ) {
+                                                    T(pr.rightAnswer, Tone.green, 12, FontWeight.SemiBold)
+                                                }
+                                            }
                                         }
                                     }
                                 }

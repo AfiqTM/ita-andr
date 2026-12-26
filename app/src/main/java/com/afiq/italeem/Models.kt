@@ -174,11 +174,17 @@ object FlexBoolSerializer : KSerializer<Boolean> {
     val editorfields: List<EditorField>? = null
 )
 @Serializable data class FileArea(val area: String? = null, val files: List<FileRef>? = null)
-@Serializable data class FileRef(val filename: String? = null, val fileurl: String? = null) {
+@Serializable data class FileRef(val filename: String? = null, val fileurl: String? = null, val timemodified: Long? = null) {
     val key: String get() = (fileurl ?: "") + (filename ?: "")
 }
 @Serializable data class EditorField(val name: String? = null, val text: String? = null)
-@Serializable data class Feedback(val gradefordisplay: String? = null)
+@Serializable data class FeedbackGrade(val grader: Int? = null, val timemodified: Long? = null)
+@Serializable data class Feedback(
+    val gradefordisplay: String? = null,
+    val gradeddate: Long? = null,
+    val grade: FeedbackGrade? = null,
+    val plugins: List<SubPlugin>? = null
+)
 
 // Messaging
 @Serializable data class ChatConvResp(val conversations: List<ChatConv> = emptyList())

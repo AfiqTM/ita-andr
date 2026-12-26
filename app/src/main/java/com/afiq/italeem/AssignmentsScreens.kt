@@ -373,6 +373,7 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
     var busy by remember { mutableStateOf(false) }
     var showShare by remember { mutableStateOf(false) }
     var sharePick by remember { mutableStateOf<SharePick?>(null) }
+    var graderName by remember { mutableStateOf<String?>(null) }
 
     val subStatus = status?.lastattempt?.submission?.status ?: ""
     val canEdit = status?.lastattempt?.canedit ?: true
@@ -392,6 +393,15 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
         val s = tryOrNullSaved { MoodleAPI.call<StatusResp>("mod_assign_get_submission_status", mapOf("assignid" to a.id, "userid" to uid)) }
         status = s
         ActivityCache.storeAssign(cmid, a, s)
+        val gid = s?.feedback?.grade?.grader ?: 0
+        if (gid > 0 && graderName == null) {
+            tryOrNull {
+                MoodleAPI.call<List<UserProfileData>>(
+                    "core_user_get_users_by_field",
+                    mapOf("field" to "id", "values" to listOf(gid))
+                ).firstOrNull()?.fullname
+            }?.takeIf { it.isNotBlank() }?.let { graderName = it }
+        }
         if (!textLoaded) {
             savedText(s)?.let { text = it.plainText }
             textLoaded = true
@@ -502,11 +512,62 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                     onMark = { m -> app.assignments.setMark(uid, a.id, m) }
                 )
 
-                // Feedback card (when graded)
-                if (isGraded) {
-                    Column(Modifier.fillMaxWidth().assignCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        T("FEEDBACK", Theme.muted, 11, FontWeight.SemiBold)
-                        T(if (grade.isNotEmpty()) grade else "Graded", Theme.accent, 22, FontWeight.Bold)
+                // Feedback card (Grade, Graded on, Graded by, Feedback comments, Feedback files)
+                val fb = status?.feedback
+                val gradedDate = fb?.gradeddate?.takeIf { it > 0 } ?: fb?.grade?.timemodified?.takeIf { it > 0 }
+                val feedbackComments = fb?.plugins?.firstOrNull { it.type == "comments" }
+                    ?.editorfields?.firstOrNull()?.text?.plainText?.trim().orEmpty()
+                val feedbackFiles = fb?.plugins?.filter { it.type == "file" }
+                    ?.flatMap { p -> p.fileareas.orEmpty().flatMap { it.files.orEmpty() } }
+                    ?.filter { it.fileurl != null }.orEmpty()
+                val fbShareItems = feedbackFiles.map { ShareItem(it.key, it.filename ?: "File", it.fileurl) }
+                if (isGraded || feedbackComments.isNotEmpty() || feedbackFiles.isNotEmpty()) {
+                    val metaRows = buildList {
+                        if (grade.isNotEmpty()) add(Triple("Grade", grade, Theme.accent))
+                        if (gradedDate != null) add(Triple("Graded on", fmt(gradedDate), Theme.txt))
+                        if (!graderName.isNullOrBlank()) add(Triple("Graded by", graderName!!, Theme.txt))
+                    }
+                    Column(Modifier.fillMaxWidth().assignCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        T("FEEDBACK", Theme.muted, 11, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
+                        metaRows.forEachIndexed { idx, (k, v, col) ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .then(if (idx < metaRows.lastIndex) Modifier.bottomLine() else Modifier)
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                T(k, Theme.muted, 14, modifier = Modifier.weight(1f))
+                                T(v, col, 14, if (k == "Grade") FontWeight.Bold else FontWeight.SemiBold)
+                            }
+                        }
+                        if (feedbackComments.isNotEmpty()) {
+                            if (metaRows.isNotEmpty()) HorizontalDivider(color = Theme.line, thickness = 1.dp, modifier = Modifier.padding(vertical = 12.dp))
+                            T("FEEDBACK COMMENTS", Theme.muted, 11, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
+                            T(feedbackComments, Theme.txt, 14, FontWeight.SemiBold)
+                        }
+                        if (feedbackFiles.isNotEmpty()) {
+                            if (metaRows.isNotEmpty() || feedbackComments.isNotEmpty()) HorizontalDivider(color = Theme.line, thickness = 1.dp, modifier = Modifier.padding(vertical = 12.dp))
+                            T("FEEDBACK FILES", Theme.muted, 11, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                feedbackFiles.forEach { f ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Column(
+                                            Modifier.weight(1f).clickable {
+                                                f.fileurl?.let { go(FileRoute(MoodleAPI.fileURL(it), f.filename ?: "File")) }
+                                            },
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            T(f.filename ?: "File", Theme.accent, 15, maxLines = 2)
+                                            (f.timemodified?.takeIf { it > 0 } ?: gradedDate)?.let {
+                                                T(fmt(it), Theme.muted, 12)
+                                            }
+                                        }
+                                        ShareButton("Share feedback files") { sharePick = SharePick(fbShareItems, setOf(f.key)) }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 

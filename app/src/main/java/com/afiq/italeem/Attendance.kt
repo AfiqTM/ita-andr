@@ -35,9 +35,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.FormBody
+import okhttp3.Request
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -467,6 +473,79 @@ object AttendanceSync {
 
 // MARK: - Attendance screen (read-only)
 
+// MARK: - Background attendance self-submit (tries silent POST first, falls back to WebView if password/choices needed)
+
+private sealed class AttSubmitResult {
+    data object Done : AttSubmitResult()
+    data class NeedsYou(val reason: String) : AttSubmitResult()
+    data class Failed(val reason: String) : AttSubmitResult()
+}
+
+private object AttendanceBackgroundSubmit {
+    suspend fun submit(url: String, userid: Int): AttSubmitResult {
+        val html = MoodleAPI.fetchHTML(url, userid) ?: return AttSubmitResult.Failed("Couldn't open session.")
+        val formRe = Regex("""<form[^>]*action="([^"]*attendance\.php[^"]*)"[^>]*>([\s\S]*?)</form>""", RegexOption.IGNORE_CASE)
+        val fm = formRe.find(html) ?: return AttSubmitResult.NeedsYou("Nothing to submit on that page.")
+        val actionRaw = fm.groupValues[1].decodedEntities
+        val action = runCatching { java.net.URI(url).resolve(actionRaw).toString() }.getOrDefault(actionRaw)
+        val inner = fm.groupValues[2]
+        if (!inner.contains("""name="status"""", ignoreCase = true)) return AttSubmitResult.NeedsYou("No status form found.")
+        if (inner.contains("""name="studentpassword"""", ignoreCase = true)) return AttSubmitResult.NeedsYou("This session needs a password.")
+
+        val inputRe = Regex("""<input\b[^>]*>""", RegexOption.IGNORE_CASE)
+        val attr = { tag: String, n: String ->
+            Regex("""\b$n="([^"]*)"""", RegexOption.IGNORE_CASE).find(tag)?.groupValues?.get(1)?.decodedEntities
+        }
+        val fields = mutableListOf<Pair<String, String>>()
+        val radios = mutableListOf<Pair<String, String>>() // value to label
+        for (m in inputRe.findAll(inner)) {
+            val tag = m.value
+            val type = attr(tag, "type")?.lowercase().orEmpty()
+            val name = attr(tag, "name").orEmpty()
+            val value = attr(tag, "value").orEmpty()
+            if (name.isEmpty()) continue
+            when (type) {
+                "hidden" -> fields.add(name to value)
+                "radio" -> if (name == "status") {
+                    val id = attr(tag, "id")
+                    val label = if (id != null) {
+                        Regex("""<label[^>]*for="${Regex.escape(id)}"[^>]*>([\s\S]*?)</label>""", RegexOption.IGNORE_CASE)
+                            .find(inner)?.groupValues?.get(1)?.replace(Regex("<[^>]+>"), " ")?.decodedEntities.orEmpty()
+                    } else ""
+                    radios.add(value to label)
+                }
+            }
+        }
+        val present = radios.firstOrNull { it.second.contains("present", ignoreCase = true) }
+            ?: radios.singleOrNull()
+            ?: return AttSubmitResult.NeedsYou("Please choose your attendance status.")
+
+        val bodyBuilder = FormBody.Builder()
+        fields.forEach { (k, v) -> bodyBuilder.add(k, v) }
+        bodyBuilder.add("status", present.first)
+
+        val err = withContext(Dispatchers.IO) {
+            try {
+                val req = Request.Builder().url(action).post(bodyBuilder.build()).build()
+                MoodleAPI.client.newCall(req).execute().use { resp ->
+                    if (resp.code >= 400) return@withContext "Site answered HTTP ${resp.code}."
+                    if (resp.request.url.encodedPath.contains("/login/")) return@withContext "You're signed out. Sign in and retry."
+                }
+                null
+            } catch (e: Exception) {
+                e.message ?: "Couldn't send attendance."
+            }
+        }
+        if (err != null) return AttSubmitResult.Failed(err)
+
+        val after = MoodleAPI.fetchHTML(url, userid, allowAutologin = false)
+        if (after != null && formRe.containsMatchIn(after) && after.contains("""name="status"""", ignoreCase = true)) {
+            return AttSubmitResult.Failed("Sent, but the site still shows the form.")
+        }
+        return AttSubmitResult.Done
+    }
+}
+
 @Composable
 fun AttendanceScreen(
     cmid: Int, courseId: Int, name: String, url: String,
@@ -474,6 +553,7 @@ fun AttendanceScreen(
 ) {
     val app = LocalApp.current
     val uid = app.site?.userid ?: 0
+    val scope = rememberCoroutineScope()
     var summary by remember { mutableStateOf<AttSummary?>(null) }
     var note by remember { mutableStateOf<String?>("Loading attendance...") }
     var loading by remember { mutableStateOf(true) }
@@ -483,6 +563,16 @@ fun AttendanceScreen(
     var reversed by remember { mutableStateOf(false) }
     var marks by remember { mutableStateOf(AttMarkStore.load()) }
     var submitLinks by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var sending by remember { mutableStateOf(false) }
+    var toast by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+
+    fun showToast(msg: String, ok: Boolean) {
+        toast = msg to ok
+        scope.launch {
+            delay(2600L)
+            if (toast?.first == msg) toast = null
+        }
+    }
 
     fun parseSubmitLinks(html: String, base: String): List<Pair<String, String>> {
         val re = Regex("""<a\b[^>]*href="([^"]*attendance\.php\?[^"]*sessid=\d+[^"]*)"[^>]*>([\s\S]*?)</a>""", RegexOption.IGNORE_CASE)
@@ -556,12 +646,41 @@ fun AttendanceScreen(
                 Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
+                toast?.let { (msg, ok) -> item {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background((if (ok) Tone.green else Tone.amber).copy(alpha = 0.16f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        T(msg, if (ok) Tone.green else Tone.amber, 13, FontWeight.SemiBold)
+                    }
+                } }
                 if (submitLinks.isNotEmpty()) item {
                     Column(Modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         T("SUBMIT ATTENDANCE", Theme.muted, 12)
                         submitLinks.forEach { (linkUrl, linkLabel) ->
-                            AccentButton(linkLabel, modifier = Modifier.fillMaxWidth()) {
-                                openWeb(linkUrl, "Submit attendance")
+                            AccentButton(
+                                text = if (sending) "Submitting\u2026" else linkLabel,
+                                enabled = !sending,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                scope.launch {
+                                    sending = true
+                                    when (val res = AttendanceBackgroundSubmit.submit(linkUrl, uid)) {
+                                        is AttSubmitResult.Done -> {
+                                            showToast("Attendance submitted", true)
+                                            loadSummary()
+                                        }
+                                        is AttSubmitResult.NeedsYou -> {
+                                            showToast(res.reason, false)
+                                            openWeb(linkUrl, "Submit attendance")
+                                        }
+                                        is AttSubmitResult.Failed -> showToast(res.reason, false)
+                                    }
+                                    sending = false
+                                }
                             }
                         }
                     }

@@ -96,7 +96,7 @@ fun UserProfileScreen(userid: Int, courseId: Int, name: String, imageUrl: String
                 }
                 if (userid != myId) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Theme.accent)
+                        Modifier.fillMaxWidth().clip(CircleShape).background(Theme.accent)
                             .clickable { go(ChatOpenRoute(userid, displayName, imageUrl ?: p?.profileimageurl)) }.padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                     ) {

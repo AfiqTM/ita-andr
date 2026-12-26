@@ -87,14 +87,14 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
         Column(Modifier.fillMaxSize()) {
             // status bar + back button + tab row share one cover that fades in as the photo scrolls away
             Column(Modifier.fillMaxWidth().background(Theme.bg.copy(alpha = solid)).statusBarsPadding()) {
-                Box(Modifier.fillMaxWidth().height(64.dp), Alignment.Center) {
-                    Box(Modifier.align(Alignment.CenterStart).padding(start = 14.dp).size(44.dp).clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.22f * courseVis))
-                        .border(1.dp, Theme.accent.copy(alpha = 0.45f * courseVis), CircleShape)
-                        .clickable(onClick = onBack), Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Theme.txt)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Theme.accent)
                     }
-                    Box(Modifier.padding(horizontal = 72.dp)) { ScreenTitle(title.replace("_", " ")) }
+                    ScreenTitle(title.replace("_", " "), Modifier.weight(1f).padding(end = 16.dp))
                 }
                 Row(Modifier.horizontalScroll(headScroll).padding(horizontal = 24.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -204,7 +204,10 @@ private fun SectionCard(courseId: Int, s: CourseSection, go: Go) {
             ) + androidx.compose.animation.fadeOut()
         ) {
             Column(Modifier.fillMaxWidth()) {
-                s.modules.filter { it.uservisible != false }.forEach { ModuleRow(courseId, it, go) }
+                val visibleMods = s.modules.filter { it.uservisible != false }
+                visibleMods.forEachIndexed { idx, mod ->
+                    ModuleRow(courseId, mod, go, showLine = idx < visibleMods.lastIndex)
+                }
             }
         }
     }
@@ -224,10 +227,10 @@ private fun iconFor(modname: String): ImageVector = when (modname) {
 }
 
 @Composable
-private fun ModuleRow(courseId: Int, m: Module, go: Go) {
+private fun ModuleRow(courseId: Int, m: Module, go: Go, showLine: Boolean = true) {
     if (m.modname == "label") {
         m.description?.takeIf { it.plainText.isNotEmpty() }?.let {
-            HT(it, Theme.muted, 15, modifier = Modifier.fillMaxWidth().padding(14.dp))
+            HT(it, Theme.muted, 15, modifier = Modifier.fillMaxWidth().then(if (showLine) Modifier.bottomLine() else Modifier).padding(14.dp))
         }
         return
     }
@@ -252,7 +255,7 @@ private fun ModuleRow(courseId: Int, m: Module, go: Go) {
                 // Group Selection (choicegroup / groupselect): the same in-app screen as the Groups tab
                 else -> if (CourseGroups.isSelection(m)) go(GroupRoute(courseId, m.id, m.name)) else web()
             }
-        }).padding(14.dp),
+        }).then(if (showLine) Modifier.bottomLine() else Modifier).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(iconFor(m.modname), null, tint = Theme.accent, modifier = Modifier.size(24.dp))
