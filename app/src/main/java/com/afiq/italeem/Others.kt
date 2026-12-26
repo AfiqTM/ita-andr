@@ -85,7 +85,7 @@ fun OthersScreen(go: Go) {
 
             OtherSection("Academic Tools")
             Column(Modifier.fillMaxWidth().glowCard()) {
-                OtherRow({ OtherIcon(Icons.Outlined.Checklist) }, "To-Do List", if (pending == 0) "Nothing to do" else "$pending to do", badge = pending) { go(TodoRoute) }
+                OtherRow({ TodoBookGlyph() }, "To-Do List", if (pending == 0) "Nothing to do" else "$pending to do", badge = pending) { go(TodoRoute) }
                 OtherRow({ OtherIcon(Icons.Outlined.CalendarMonth) }, "Class Timetable",
                     IMaluumStore.defaultSchedule?.current?.label ?: "From your iMa'luum account") { go(IMaluumTimetableRoute) }
                 OtherRow({ FxGlyph() }, "Final Exam Calculator", "Marks needed in the final exam") { go(CalcRoute) }
@@ -121,7 +121,16 @@ fun OthersScreen(go: Go) {
                 SyncStatusRow()
             }
 
-            QuietButton("Sign out", Tone.red.copy(alpha = 0.85f), modifier = Modifier.fillMaxWidth()) { app.signOut() }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .glowCard(14.dp)
+                    .clickable { app.signOut() }
+                    .padding(vertical = 15.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                T("Sign out", Tone.red.copy(alpha = 0.85f), 15, FontWeight.SemiBold)
+            }
         }
     }
 }
@@ -167,6 +176,27 @@ private fun OtherRow(
 
 @Composable
 private fun OtherIcon(icon: ImageVector) = Icon(icon, null, tint = Theme.accent, modifier = Modifier.size(22.dp))
+
+/** Custom book-with-checklist icon matching iOS TodoBookIcon. */
+@Composable
+private fun TodoBookGlyph() {
+    val col = Theme.accent
+    Canvas(Modifier.size(22.dp)) {
+        val k = size.width / 24f
+        val sw = 1.6f * k
+        drawRoundRect(col, Offset(4f * k, 2.5f * k), Size(16f * k, 19f * k), CornerRadius(2f * k), style = Stroke(sw))
+        drawLine(col, Offset(7.5f * k, 2.5f * k), Offset(7.5f * k, 21.5f * k), sw)
+        for (y in listOf(8f, 12.5f, 17f)) {
+            val tick = Path().apply {
+                moveTo(9.4f * k, y * k)
+                lineTo(10.6f * k, (y + 1.2f) * k)
+                lineTo(12.4f * k, (y - 1.3f) * k)
+            }
+            drawPath(tick, col, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawLine(col, Offset(14f * k, y * k), Offset(17.6f * k, y * k), sw, cap = StrokeCap.Round)
+        }
+    }
+}
 
 /** The iOS "ƒ(x)" symbol used by the Final Exam Calculator row */
 @Composable
@@ -345,8 +375,63 @@ fun ThemesScreen(onBack: () -> Unit) {
                     iconFollows = it; AppIcons.followsTheme = it; AppIcons.apply(Prefs.appContext, ThemeStore.theme)
                 }
             }
-            for (t in AppTheme.values().filter { !it.isArchived }) ThemeCard(t, t == ThemeStore.theme) { ThemeStore.select(t) }
+            // Combined Default card with Dark / Light switch (matching iOS ThemeFamily)
+            DefaultThemeCard()
+            for (t in listOf(AppTheme.TERMINAL, AppTheme.NOTEBOOK)) {
+                ThemeCard(t, t == ThemeStore.theme) { ThemeStore.select(t) }
+            }
         }
+    }
+}
+
+@Composable
+private fun DefaultThemeCard() {
+    val current = ThemeStore.theme
+    val selected = current == AppTheme.DARK || current == AppTheme.LIGHT
+    val shown = if (selected) current else AppTheme.DARK
+    val p = shown.palette
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Theme.surface)
+            .border(if (selected) 2.dp else 1.dp, if (selected) Theme.accent else Theme.line, shape)
+            .clickable { ThemeStore.select(shown) }.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Default", color = Theme.txt, fontFamily = SfDisplayFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+            Row(
+                Modifier.clip(CircleShape).background(Theme.surface2).border(1.dp, Theme.line, CircleShape).padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                listOf(AppTheme.DARK to "Dark", AppTheme.LIGHT to "Light").forEach { (variant, label) ->
+                    val on = shown == variant
+                    Box(
+                        Modifier.clip(CircleShape)
+                            .background(if (on) Theme.accent else Color.Transparent)
+                            .clickable { ThemeStore.select(variant) }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        T(label, if (on) Theme.onAccent else Theme.muted, 11, FontWeight.SemiBold)
+                    }
+                }
+            }
+            if (selected) Icon(Icons.Filled.CheckCircle, "Selected", tint = Theme.accent)
+        }
+        Box(Modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(10.dp)).background(hex(p.bg))
+            .border(1.dp, hex(p.line), RoundedCornerShape(10.dp)).padding(10.dp)) {
+            Column(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(hex(p.surface))
+                .border(1.dp, hex(p.line), RoundedCornerShape(8.dp)).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("My courses", color = hex(p.txt), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = SfDisplayFamily)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(width = 46.dp, height = 12.dp).clip(CircleShape).background(hex(p.accent)))
+                    Box(Modifier.size(width = 30.dp, height = 12.dp).clip(CircleShape).background(hex(p.muted)))
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(hex(p.green)))
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(hex(p.red)))
+                }
+            }
+        }
+        T(shown.detail, Theme.muted, 13)
     }
 }
 

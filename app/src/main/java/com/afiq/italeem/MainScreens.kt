@@ -183,7 +183,15 @@ fun CoursesScreen(go: Go) {
         ) {
             item {
                 // intro animation per theme (Greeting.kt): gunshot, Pac-Man or decoding symbols
-                GreetingBar("Hello,", firstTwoNames) { MessagesButton { go(ChatsRoute) } }
+                LaunchedEffect(Unit) { DailyInfoStore.loadIfNeeded() }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (DailyInfoStore.unseenCount > 0) {
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(Theme.accent))
+                    }
+                    Box(Modifier.weight(1f)) {
+                        GreetingBar("Hello,", firstTwoNames) { MessagesButton { go(ChatsRoute) } }
+                    }
+                }
             }
             item {
                 // search bar
@@ -297,28 +305,48 @@ fun Course.coverTags(): List<String> = listOf(sectionLabel ?: "Public", semShort
 
 @Composable
 fun CourseCard(course: Course) {
-    Column(Modifier.fillMaxWidth().glowCard()) {
-        val img = course.courseimage
-        Box(Modifier.fillMaxWidth().height(110.dp)) {
-            if (img != null && img.startsWith("http") && !img.lowercase().contains(".svg")) {
-                SubcomposeAsyncImage(
-                    model = MoodleAPI.fileURL(img), contentDescription = null,
-                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                    colorFilter = coverFilter(ThemeStore.theme),
-                    loading = { DefaultCover(course) }, error = { DefaultCover(course) }
-                )
-            } else DefaultCover(course)
-        }
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            T(course.cardTitle, Theme.txt, 15, FontWeight.SemiBold)
-            course.progress?.let { p ->
-                val frac = (p / 100).toFloat().coerceIn(0f, 1f)
-                Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Theme.line)) {
-                    if (frac > 0f) Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(CircleShape).background(Theme.accent))
+    val notebook = ThemeStore.theme.isNotebook
+    val cardContent: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().glowCard()) {
+            val img = course.courseimage
+            Box(Modifier.fillMaxWidth().height(110.dp)) {
+                if (notebook) {
+                    DefaultCover(course)
+                } else if (img != null && img.startsWith("http") && !img.lowercase().contains(".svg")) {
+                    SubcomposeAsyncImage(
+                        model = MoodleAPI.fileURL(img), contentDescription = null,
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                        colorFilter = coverFilter(ThemeStore.theme),
+                        loading = { DefaultCover(course) }, error = { DefaultCover(course) }
+                    )
+                } else DefaultCover(course)
+            }
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T(course.cardTitle, Theme.txt, 15, FontWeight.SemiBold)
+                course.progress?.let { p ->
+                    val frac = (p / 100).toFloat().coerceIn(0f, 1f)
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Theme.line)) {
+                        if (frac > 0f) Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(CircleShape).background(Theme.accent))
+                    }
+                    T("${p.toInt()}% complete", Theme.muted, 12)
                 }
-                T("${p.toInt()}% complete", Theme.muted, 12)
             }
         }
+    }
+    if (notebook) {
+        Box(Modifier.fillMaxWidth()) {
+            Box(
+                Modifier
+                    .padding(start = 7.dp)
+                    .width(87.dp)
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                    .background(Theme.line)
+            )
+            Box(Modifier.padding(top = 16.dp)) { cardContent() }
+        }
+    } else {
+        cardContent()
     }
 }
 
@@ -391,7 +419,23 @@ fun DefaultCover(course: Course) {
     val tags = remember(course.id, course.fullname, course.shortname) { course.coverTags() }
     val code = remember(course.id, course.fullname, course.shortname) { course.courseCode() }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF000000L or p.first), Color(0xFF000000L or p.second))))) {
-        BookGlyph(accentCol.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 20.dp))
+        if (t.isNotebook) {
+            Canvas(Modifier.fillMaxSize()) {
+                val step = 14.dp.toPx()
+                val dotCol = Color.Black.copy(alpha = 0.14f)
+                var y = step / 2f
+                while (y < size.height) {
+                    var x = step / 2f
+                    while (x < size.width) {
+                        drawCircle(dotCol, radius = 1.2.dp.toPx(), center = Offset(x, y))
+                        x += step
+                    }
+                    y += step
+                }
+            }
+        } else {
+            BookGlyph(accentCol.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 20.dp))
+        }
         Row(
             Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -426,12 +470,26 @@ class NotifBadgeModel {
     fun reset() { count = 0 }
 
     suspend fun refresh(uid: Int) {
+        AppPreferences.loadIfNeeded()
+        val dedupe = AppPreferences.dedupeAlerts
+        val stack = AppPreferences.stackAlertThreads
+        val muted = AppPreferences.mutedCourses.map { it.lowercase() }.filter { it.isNotBlank() }
+        if (dedupe || stack || muted.isNotEmpty()) {
+            tryOrNull { MoodleAPI.call<NotifResp>("message_popup_get_popup_notifications", mapOf("useridto" to uid)) }
+                ?.let { r ->
+                    val filtered = r.notifications.filter { n ->
+                        muted.none { m -> ((n.subject ?: "") + " " + (n.smallmessage ?: "")).lowercase().contains(m) }
+                    }
+                    val groups = AlertsFilter.group(filtered, dedupe, stack)
+                    count = groups.count { g -> g.primary.read != true }
+                    return
+                }
+        }
         try {
             count = MoodleAPI.call<Int>("message_popup_get_unread_popup_notification_count", mapOf("useridto" to uid))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Site doesn't expose the count function: count unread items in the list instead
             tryOrNull { MoodleAPI.call<NotifResp>("message_popup_get_popup_notifications", mapOf("useridto" to uid)) }
                 ?.let { r -> count = r.notifications.count { it.read != true } }
         }
@@ -451,18 +509,27 @@ fun AlertsScreen(go: Go) {
     val app = LocalApp.current
     val badge = app.notifs
     val uid = app.site?.userid ?: 0
-    LaunchedEffect(Unit) { AppPreferences.loadIfNeeded() }
+    LaunchedEffect(Unit) { AppPreferences.loadIfNeeded(); CourseCatalog.loadIfNeeded() }
     var items by remember { mutableStateOf<List<Notif>>(emptyList()) }
     val readIds = remember { mutableStateListOf<Int>() }
     val expandedGroups = remember { mutableStateListOf<String>() }
+    var onlyUnread by remember { mutableStateOf(false) }
+    var courseFilter by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun isRead(n: Notif) = n.read == true || n.id in readIds
     val unread = items.count { !isRead(it) }
-    val groups = remember(items, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads) {
-        AlertsFilter.group(items, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads)
+    val mutedLower = AppPreferences.mutedCourses.map { it.lowercase() }.filter { it.isNotBlank() }
+    val groups = remember(items, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads, AppPreferences.mutedCourses, onlyUnread, courseFilter, readIds.size) {
+        val visible = items.filter { n ->
+            val hay = ((n.subject ?: "") + " " + (n.smallmessage ?: "")).lowercase()
+            mutedLower.none { hay.contains(it) } &&
+                (courseFilter == null || hay.contains(courseFilter!!.lowercase()))
+        }
+        AlertsFilter.group(visible, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads)
+            .filter { g -> !onlyUnread || g.allItems.any { !isRead(it) } }
     }
 
     suspend fun load() {
@@ -503,58 +570,93 @@ fun AlertsScreen(go: Go) {
                 modifier = Modifier.clickable { scope.launch { markAllRead() } }.padding(8.dp))
         }
         Refreshable(onRefresh = { load() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TextTabs(listOf(false, true), onlyUnread, { if (it) "Unread" else "All" }, { onlyUnread = it }) { u ->
+                            if (u && unread > 0) CountBadge(unread)
+                        }
+                        if (CourseCatalog.courses.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Chip("All courses", courseFilter == null) { courseFilter = null }
+                                CourseCatalog.courses.forEach { c ->
+                                    val sn = c.subjectName
+                                    Chip(sn, courseFilter == sn) { courseFilter = if (courseFilter == sn) null else sn }
+                                }
+                            }
+                        }
+                    }
+                }
                 error?.let { e -> item { T(e, Theme.muted, 13) } }
                 items(groups, key = { it.id }) { g ->
                     val n = g.primary
                     val r = g.allItems.all { isRead(it) }
                     val isExpanded = g.id in expandedGroups
-                    Column(
-                        Modifier.fillMaxWidth().glowCard().background(if (r) Theme.bg else Theme.surface2)
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth()
-                                .clickable {
-                                    scope.launch { g.allItems.forEach { markRead(it) } }
-                                    scope.launch { AlertRouter.route(n)?.let { go(it) } }
-                                }.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                T(n.subject ?: "Notification", Theme.txt, 15, if (r) FontWeight.Normal else FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                if (g.totalCount > 1) {
-                                    Box(
-                                        Modifier
-                                            .clip(CircleShape)
-                                            .background(Theme.accent.copy(alpha = 0.16f))
+                    var cardMenu by remember { mutableStateOf(false) }
+                    val matchedCourse = CourseCatalog.courses.firstOrNull { c ->
+                        ((n.subject ?: "") + " " + (n.smallmessage ?: "")).contains(c.subjectName, ignoreCase = true)
+                    }?.subjectName
+                    Box {
+                        Column(Modifier.fillMaxWidth().glowCard()) {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            scope.launch { g.allItems.forEach { markRead(it) } }
+                                            scope.launch { AlertRouter.route(n)?.let { go(it) } }
+                                        },
+                                        onLongClick = if (matchedCourse != null) ({ cardMenu = true }) else null
+                                    ).padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (!r) {
+                                        Box(Modifier.size(8.dp).clip(CircleShape).background(Theme.accent))
+                                    }
+                                    T(n.subject ?: "Notification", Theme.txt, 15, if (r) FontWeight.Normal else FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    if (g.totalCount > 1) {
+                                        Box(
+                                            Modifier
+                                                .clip(CircleShape)
+                                                .background(Theme.accent.copy(alpha = 0.16f))
+                                                .clickable {
+                                                    if (isExpanded) expandedGroups.remove(g.id) else expandedGroups.add(g.id)
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            T("${g.totalCount} alerts", Theme.accent, 11, FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                                AlertRouter.readableText(n.smallmessage, n.text, n.fullmessage).takeIf { it.isNotEmpty() }?.let { HT(it, Theme.muted, 12, maxLines = 3) }
+                                T(fmt(n.timecreated), Theme.muted, 11)
+                            }
+                            if (isExpanded && g.extras.isNotEmpty()) {
+                                HorizontalDivider(color = Theme.line, thickness = 1.dp)
+                                g.extras.forEachIndexed { idx, ex ->
+                                    Column(
+                                        Modifier.fillMaxWidth()
                                             .clickable {
-                                                if (isExpanded) expandedGroups.remove(g.id) else expandedGroups.add(g.id)
+                                                scope.launch { markRead(ex) }
+                                                scope.launch { AlertRouter.route(ex)?.let { go(it) } }
                                             }
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            .then(if (idx < g.extras.lastIndex) Modifier.bottomLine() else Modifier)
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        T("${g.totalCount} alerts", Theme.accent, 11, FontWeight.SemiBold)
+                                        T(ex.subject ?: "Notification", Theme.txt, 13, FontWeight.Medium)
+                                        T(fmt(ex.timecreated), Theme.muted, 11)
                                     }
                                 }
                             }
-                            AlertRouter.readableText(n.smallmessage, n.text, n.fullmessage).takeIf { it.isNotEmpty() }?.let { HT(it, Theme.muted, 12, maxLines = 3) }
-                            T(fmt(n.timecreated), Theme.muted, 11)
                         }
-                        if (isExpanded && g.extras.isNotEmpty()) {
-                            HorizontalDivider(color = Theme.line, thickness = 1.dp)
-                            g.extras.forEachIndexed { idx, ex ->
-                                Column(
-                                    Modifier.fillMaxWidth()
-                                        .clickable {
-                                            scope.launch { markRead(ex) }
-                                            scope.launch { AlertRouter.route(ex)?.let { go(it) } }
-                                        }
-                                        .then(if (idx < g.extras.lastIndex) Modifier.bottomLine() else Modifier)
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    T(ex.subject ?: "Notification", Theme.txt, 13, FontWeight.Medium)
-                                    T(fmt(ex.timecreated), Theme.muted, 11)
-                                }
+                        if (matchedCourse != null) {
+                            DropdownMenu(expanded = cardMenu, onDismissRequest = { cardMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { T("Mute $matchedCourse", Theme.txt, 14) },
+                                    leadingIcon = { Icon(Icons.Filled.NotificationsOff, null, tint = Theme.accent, modifier = Modifier.size(18.dp)) },
+                                    onClick = { cardMenu = false; AppPreferences.toggleMuteCourse(matchedCourse) }
+                                )
                             }
                         }
                     }

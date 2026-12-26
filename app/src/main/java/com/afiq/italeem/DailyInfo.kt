@@ -101,14 +101,20 @@ data class DailyDraft(
 object DailyInfoStore {
     private const val KEY = "dailyinfo.v1"
     private const val KEY_PROCESSED = "dailyinfo.processed.v1"
+    private const val KEY_LAST_SEEN = "dailyinfo.lastSeen"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     var entries by mutableStateOf<List<DailyEntry>>(emptyList())
+        private set
+    var lastSeenAt by mutableStateOf(0L)
         private set
     var scanning by mutableStateOf(false)
         private set
     var scanNote by mutableStateOf<String?>(null)
         private set
+
+    val unseenCount: Int
+        get() = entries.count { !it.hidden && it.postedAtMillis > lastSeenAt }
 
     private var processed = mutableMapOf<String, String>()
     private var loaded = false
@@ -122,6 +128,14 @@ object DailyInfoStore {
         processed = Prefs.plain.getString(KEY_PROCESSED, null)?.let {
             runCatching { json.decodeFromString<Map<String, String>>(it).toMutableMap() }.getOrNull()
         } ?: mutableMapOf()
+        lastSeenAt = Prefs.plain.getLong(KEY_LAST_SEEN, 0L)
+    }
+
+    fun markAllSeen() {
+        loadIfNeeded()
+        val now = System.currentTimeMillis()
+        lastSeenAt = now
+        Prefs.plain.edit().putLong(KEY_LAST_SEEN, now).apply()
     }
 
     private fun save() {

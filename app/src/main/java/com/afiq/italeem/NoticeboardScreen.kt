@@ -159,7 +159,7 @@ fun NoticeboardScreen(go: Go) {
     val app = LocalApp.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { DailyInfoStore.loadIfNeeded(); IMaluumStore.loadIfNeeded() }
+    LaunchedEffect(Unit) { DailyInfoStore.loadIfNeeded(); DailyInfoStore.markAllSeen(); IMaluumStore.loadIfNeeded() }
 
     var kindFilter by remember { mutableStateOf<DailyKind?>(null) }
     var courseFilter by remember { mutableStateOf<Int?>(null) }

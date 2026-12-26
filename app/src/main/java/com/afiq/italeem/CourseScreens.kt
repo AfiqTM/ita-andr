@@ -142,8 +142,15 @@ private fun CourseContent(courseId: Int, title: String, go: Go, onScroll: (Float
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    val scope = rememberCoroutineScope()
     suspend fun load() {
-        try { sections = MoodleAPI.call("core_course_get_contents", mapOf("courseid" to courseId)) }
+        try {
+            val loaded = MoodleAPI.call<List<CourseSection>>("core_course_get_contents", mapOf("courseid" to courseId))
+            sections = loaded
+            val mods = loaded.flatMap { it.modules }
+            if (mods.any { it.modname == "assign" }) scope.launch { ActivityCache.warmAssigns(courseId) }
+            if (mods.any { it.modname == "quiz" }) scope.launch { ActivityCache.warmQuizzes(courseId) }
+        }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = e.message }
         loading = false

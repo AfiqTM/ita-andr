@@ -482,6 +482,21 @@ fun AttendanceScreen(
     var kindFilter by remember { mutableStateOf<AttKind?>(null) }
     var reversed by remember { mutableStateOf(false) }
     var marks by remember { mutableStateOf(AttMarkStore.load()) }
+    var submitLinks by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+
+    fun parseSubmitLinks(html: String, base: String): List<Pair<String, String>> {
+        val re = Regex("""<a\b[^>]*href="([^"]*attendance\.php\?[^"]*sessid=\d+[^"]*)"[^>]*>([\s\S]*?)</a>""", RegexOption.IGNORE_CASE)
+        val out = mutableListOf<Pair<String, String>>()
+        val seen = mutableSetOf<String>()
+        for (m in re.findAll(html)) {
+            val href = m.groupValues[1].replace("&amp;", "&").replace("&#38;", "&")
+            val abs = runCatching { java.net.URI(base).resolve(href).toString() }.getOrDefault(href)
+            if (!seen.add(abs)) continue
+            val label = m.groupValues[2].replace(Regex("<[^>]+>"), " ").decodedEntities.trim().ifEmpty { "Submit attendance" }
+            out.add(abs to label)
+        }
+        return out
+    }
 
     LaunchedEffect(DriveSync.appliedTick) { marks = AttMarkStore.load() }
 
@@ -505,6 +520,7 @@ fun AttendanceScreen(
                 return
             }
             val s = parseAttendance(html)
+            submitLinks = parseSubmitLinks(html, withView(url, "4"))
             if (s.rows.isEmpty() && s.records.isEmpty()) {
                 note = "No attendance data found on the page."
                 debugText = DebugLog.text()
@@ -540,6 +556,16 @@ fun AttendanceScreen(
                 Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
+                if (submitLinks.isNotEmpty()) item {
+                    Column(Modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        T("SUBMIT ATTENDANCE", Theme.muted, 12)
+                        submitLinks.forEach { (linkUrl, linkLabel) ->
+                            AccentButton(linkLabel, modifier = Modifier.fillMaxWidth()) {
+                                openWeb(linkUrl, "Submit attendance")
+                            }
+                        }
+                    }
+                }
                 if (s?.maxPercent != null) item { MaxCard(s) }
                 item { SummaryCard(s, note) }
                 if (s != null && s.records.isNotEmpty()) {

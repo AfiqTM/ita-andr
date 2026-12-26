@@ -364,23 +364,25 @@ private fun MainTabs(go: Go) {
         val barAlpha = if (tab == Tab.COURSES) {
             (coursesPager.currentPage + coursesPager.currentPageOffsetFraction).coerceIn(0f, 1f)
         } else 1f
-        Box(
-            Modifier
-                .align(androidx.compose.ui.Alignment.BottomCenter)
-                .graphicsLayer { alpha = barAlpha }
-        ) {
-            RdrFontScope(RdrFont.ROCKS) {
-                FloatingTabBar(
-                    selected = tab,
-                    badge = { t ->
-                        when (t) {
-                            Tab.ASSIGNMENTS -> app.assignments.badgeCount
-                            Tab.ALERTS -> app.notifs.count
-                            else -> 0
-                        }
-                    },
-                    onSelect = { tab = it }
-                )
+        if (barAlpha > 0.02f) {
+            Box(
+                Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .graphicsLayer { alpha = barAlpha }
+            ) {
+                RdrFontScope(RdrFont.ROCKS) {
+                    FloatingTabBar(
+                        selected = tab,
+                        badge = { t ->
+                            when (t) {
+                                Tab.ASSIGNMENTS -> app.assignments.badgeCount
+                                Tab.ALERTS -> app.notifs.count
+                                else -> 0
+                            }
+                        },
+                        onSelect = { tab = it }
+                    )
+                }
             }
         }
     }
