@@ -392,7 +392,7 @@ class NotifBadgeModel {
 @Composable
 fun TabTitle(title: String, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(title, Theme.txt, 20, FontWeight.SemiBold, Modifier.weight(1f))
+        T(title, Theme.txt, 19, FontWeight.Bold, Modifier.weight(1f))
         actions()
     }
 }
@@ -402,14 +402,19 @@ fun AlertsScreen(go: Go) {
     val app = LocalApp.current
     val badge = app.notifs
     val uid = app.site?.userid ?: 0
+    LaunchedEffect(Unit) { AppPreferences.loadIfNeeded() }
     var items by remember { mutableStateOf<List<Notif>>(emptyList()) }
     val readIds = remember { mutableStateListOf<Int>() }
+    val expandedGroups = remember { mutableStateListOf<String>() }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun isRead(n: Notif) = n.read == true || n.id in readIds
     val unread = items.count { !isRead(it) }
+    val groups = remember(items, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads) {
+        AlertsFilter.group(items, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads)
+    }
 
     suspend fun load() {
         if (app.site?.userid == null) { loading = false; return }
@@ -417,6 +422,11 @@ fun AlertsScreen(go: Go) {
             items = MoodleAPI.call<NotifResp>("message_popup_get_popup_notifications", mapOf("useridto" to uid)).notifications
             loading = false
             badge.refresh(uid)
+            if (AppPreferences.autoReadAlerts && items.any { it.read != true }) {
+                items.forEach { readIds.add(it.id) }
+                badge.count = 0
+                tryOrNull { MoodleAPI.raw("core_message_mark_all_notifications_as_read", mapOf("useridto" to uid)) }
+            }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = e.message }
         loading = false
@@ -439,30 +449,69 @@ fun AlertsScreen(go: Go) {
     SavedFirstEffect(uid) { load() }
 
     Column(Modifier.fillMaxSize()) {
-        TabTitle("Notifications") {
-            if (unread > 0) T("Mark all read", Theme.accent, 15,
+        TabTitle("Alerts") {
+            if (unread > 0) T("Mark all read", Theme.accent, 14, FontWeight.SemiBold,
                 modifier = Modifier.clickable { scope.launch { markAllRead() } }.padding(8.dp))
         }
         Refreshable(onRefresh = { load() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 error?.let { e -> item { T(e, Theme.muted, 13) } }
-                items(items, key = { it.id }) { n ->
-                    val r = isRead(n)
+                items(groups, key = { it.id }) { g ->
+                    val n = g.primary
+                    val r = g.allItems.all { isRead(it) }
+                    val isExpanded = g.id in expandedGroups
                     Column(
                         Modifier.fillMaxWidth().glowCard().background(if (r) Theme.bg else Theme.surface2)
-                            .clickable {
-                                scope.launch { markRead(n) }
-                                scope.launch { AlertRouter.route(n)?.let { go(it) } }
-                            }.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        T(n.subject ?: "Notification", Theme.txt, 15, if (r) FontWeight.Normal else FontWeight.SemiBold)
-                        AlertRouter.readableText(n.smallmessage, n.text, n.fullmessage).takeIf { it.isNotEmpty() }?.let { HT(it, Theme.muted, 12, maxLines = 3) }
-                        T(fmt(n.timecreated), Theme.muted, 11)
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clickable {
+                                    scope.launch { g.allItems.forEach { markRead(it) } }
+                                    scope.launch { AlertRouter.route(n)?.let { go(it) } }
+                                }.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                T(n.subject ?: "Notification", Theme.txt, 15, if (r) FontWeight.Normal else FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                if (g.totalCount > 1) {
+                                    Box(
+                                        Modifier
+                                            .clip(CircleShape)
+                                            .background(Theme.accent.copy(alpha = 0.16f))
+                                            .clickable {
+                                                if (isExpanded) expandedGroups.remove(g.id) else expandedGroups.add(g.id)
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        T("${g.totalCount} alerts", Theme.accent, 11, FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                            AlertRouter.readableText(n.smallmessage, n.text, n.fullmessage).takeIf { it.isNotEmpty() }?.let { HT(it, Theme.muted, 12, maxLines = 3) }
+                            T(fmt(n.timecreated), Theme.muted, 11)
+                        }
+                        if (isExpanded && g.extras.isNotEmpty()) {
+                            HorizontalDivider(color = Theme.line, thickness = 1.dp)
+                            g.extras.forEachIndexed { idx, ex ->
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .clickable {
+                                            scope.launch { markRead(ex) }
+                                            scope.launch { AlertRouter.route(ex)?.let { go(it) } }
+                                        }
+                                        .then(if (idx < g.extras.lastIndex) Modifier.bottomLine() else Modifier)
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    T(ex.subject ?: "Notification", Theme.txt, 13, FontWeight.Medium)
+                                    T(fmt(ex.timecreated), Theme.muted, 11)
+                                }
+                            }
+                        }
                     }
                 }
                 if (loading) item { Spinner() }
-                else if (items.isEmpty() && error == null) item { T("You have no notifications", Theme.muted) }
+                else if (groups.isEmpty() && error == null) item { T("You have no alerts", Theme.muted) }
             }
         }
     }

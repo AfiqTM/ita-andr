@@ -43,3 +43,4 @@ typealias Go = (Any) -> Unit
 @Serializable object IMaluumResultRoute
 @Serializable object IMaluumMahallahRoute
 @Serializable object IMaluumFinanceRoute
+@Serializable object PreferencesRoute

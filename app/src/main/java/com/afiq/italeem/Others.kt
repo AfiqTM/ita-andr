@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.*
@@ -99,6 +100,7 @@ fun OthersScreen(go: Go) {
                 OtherRow({ OtherIcon(Icons.Outlined.Link) }, "Link iMa'luum Account",
                     if (IMaluumStore.isLinked) "Linked · ${IMaluumStore.linkedMatric}" else "Timetable, CAMs, Final Exam, Result, MyMahallah & Finance") { go(IMaluumLinkRoute) }
                 OtherRow({ OtherIcon(Icons.Outlined.Palette) }, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
+                OtherRow({ OtherIcon(Icons.Outlined.Tune) }, "Preferences", "Alerts & reading options") { go(PreferencesRoute) }
                 OtherRow({ OtherIcon(Icons.Outlined.CloudDownload) }, "Offline support",
                     if (!offline) "Off \u00B7 nothing is saved"
                     else "Opens saved data with no internet" + (if (size.isEmpty()) "" else " \u00B7 $size"),

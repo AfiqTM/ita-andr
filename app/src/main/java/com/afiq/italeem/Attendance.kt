@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 // MARK: - Attendance model
 
 enum class AttKind(val label: String) {
-    PRESENT("Present"), LATE("Late"), EXCUSED("Excused"), ABSENT("Absent"), PENDING("Not taken"), OTHER("Other");
+    PRESENT("Present"), LATE("Late"), EXCUSED("Excused"), ABSENT("Absent"), ONLINE("Online"), PENDING("Not taken"), OTHER("Other");
 
     val color: Color
         get() = when (this) {
@@ -44,6 +44,7 @@ enum class AttKind(val label: String) {
             LATE -> Tone.amber
             EXCUSED -> Tone.blue
             ABSENT -> Tone.red
+            ONLINE -> Tone.blue
             PENDING, OTHER -> Theme.muted
         }
 

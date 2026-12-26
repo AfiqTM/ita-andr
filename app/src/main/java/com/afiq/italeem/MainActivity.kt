@@ -213,6 +213,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
             is IMaluumResultRoute -> nav.navigate(r)
             is IMaluumMahallahRoute -> nav.navigate(r)
             is IMaluumFinanceRoute -> nav.navigate(r)
+            is PreferencesRoute -> nav.navigate(r)
             else -> Unit
         }
     }
@@ -317,6 +318,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         composable<IMaluumResultRoute> { IMaluumResultScreen(back) }
         composable<IMaluumMahallahRoute> { IMaluumMahallahScreen(back) }
         composable<IMaluumFinanceRoute> { IMaluumFinanceScreen(back) }
+        composable<PreferencesRoute> { PreferencesScreen(back) }
     }
     }
 }
