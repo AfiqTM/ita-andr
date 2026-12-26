@@ -341,12 +341,11 @@ fun ThemesScreen(onBack: () -> Unit) {
                     T("Change app icon with theme", Theme.txt, 15, FontWeight.SemiBold)
                     T("The home-screen icon matches the theme. Some launchers take a few seconds to update.", Theme.muted, 12)
                 }
-                Switch(iconFollows, {
+                IosToggle(iconFollows) {
                     iconFollows = it; AppIcons.followsTheme = it; AppIcons.apply(Prefs.appContext, ThemeStore.theme)
-                }, colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent, checkedThumbColor = Theme.onAccent,
-                    uncheckedTrackColor = Theme.surface2, uncheckedThumbColor = Theme.muted))
+                }
             }
-            for (t in AppTheme.values()) ThemeCard(t, t == ThemeStore.theme) { ThemeStore.select(t) }
+            for (t in AppTheme.values().filter { !it.isArchived }) ThemeCard(t, t == ThemeStore.theme) { ThemeStore.select(t) }
         }
     }
 }

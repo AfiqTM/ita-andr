@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -70,6 +71,8 @@ class Palette(
             0x7CFF6B, 0xFF5A4F, 0xFFA928, 0x58B4FF, 0x4A4300, CardStyle.PIXEL)
         val redDead = Palette(0x020202, 0x080808, 0x101010, 0x050505, 0x2E100C, 0xE8E2D8, 0x8E8882, 0xC8281C, 0xFFFFFF,
             0x8FA35A, 0xFF5440, 0xFF8040, 0x7C9BB0, 0x000000, CardStyle.WESTERN)
+        val notebook = Palette(0xFAFAFA, 0xFFFFFF, 0xF0F0F0, 0xEFEFEF, 0x0D0D0D, 0x111111, 0x777777, 0xF4C95D, 0x111111,
+            0x2FBF7A, 0xE0483F, 0xE0A21E, 0x3A63D8, 0x0D0D0D, CardStyle.PIXEL)
     }
 }
 
@@ -77,15 +80,18 @@ enum class AppTheme(
     val key: String, val title: String, val detail: String, val light: Boolean, val mono: Boolean,
     val palette: Palette, val covers: List<Pair<Long, Long>>
 ) {
-    DARK("dark", "Dark", "True black with the tan accent. Easy on the eyes at night.", false, false, Palette.dark,
+    DARK("dark", "Default \u00B7 Dark", "True black with the tan accent. Easy on the eyes at night.", false, false, Palette.dark,
         listOf(0x1b1712L to 0x3a2f22L, 0x14181cL to 0x2c3a46L, 0x1a1417L to 0x3d2a33L,
             0x121a16L to 0x263b2fL, 0x181510L to 0x4a3a22L, 0x15151cL to 0x302f4aL)),
-    LIGHT("light", "Light", "Warm off-white with a deeper tan accent. Easier to read in bright light.", true, false, Palette.light,
+    LIGHT("light", "Default \u00B7 Light", "Warm off-white with a deeper tan accent. Easier to read in bright light.", true, false, Palette.light,
         listOf(0xF1E8DAL to 0xE0CFB4L, 0xDFE8F0L to 0xC3D4E2L, 0xF0DFE5L to 0xE0C3CFL,
             0xDDECE3L to 0xBFD9C9L, 0xF2E9CFL to 0xE3CFA0L, 0xE2E2F1L to 0xC9C8E6L)),
-    TERMINAL("terminal", "Terminal", "Terminal look: near-black, neon green and a monospaced font.", false, true, Palette.terminal,
+    TERMINAL("terminal", "Terminal", "Terminal look: near-black, neon green, a monospaced font and a green glow.", false, true, Palette.terminal,
         listOf(0x03120AL to 0x0B3A1CL, 0x021512L to 0x0A3A35L, 0x0A1204L to 0x2A3F0AL,
             0x041208L to 0x0F4A24L, 0x02130FL to 0x0C4040L, 0x0A1005L to 0x1E3A12L)),
+    NOTEBOOK("notebook", "Notebook \u00B7 Light", "Neo-brutalist: near-white page, thick black outlines, solid block shadows and a soft yellow accent.", true, false, Palette.notebook,
+        listOf(0xB4B4B4L to 0x9E9E9EL, 0xC4A860L to 0xBB953AL, 0xC07F4CL to 0xB16129L,
+            0xBC708AL to 0xAB4F6EL, 0x7084BDL to 0x4963ACL, 0x70AE90L to 0x3C976FL)),
     RETRO("retro", "Retro", "Old-school arcade: black and olive tiles, yellow accent, hard pixel edges and a pixel-style font.", false, true, Palette.retro,
         listOf(0x0E0D00L to 0x2B2700L, 0x0A0A0AL to 0x2A2A18L, 0x140A00L to 0x3D2600L,
             0x081000L to 0x24330AL, 0x100012L to 0x2E1A36L, 0x00101AL to 0x0A2E44L)),
@@ -93,8 +99,11 @@ enum class AppTheme(
         listOf(0x030303L to 0x1A0605L, 0x050303L to 0x220706L, 0x030303L to 0x140404L,
             0x060303L to 0x260807L, 0x040404L to 0x1E0605L, 0x030202L to 0x160505L));
 
+    val isArchived: Boolean get() = this == RETRO || this == RED_DEAD
+    val isNotebook: Boolean get() = this == NOTEBOOK
+
     // Photo covers: dimmed / tinted per theme (same values as the iOS app)
-    val coverBrightness: Float get() = when (this) { DARK -> -0.2f; LIGHT -> 0f; TERMINAL -> -0.25f; RETRO -> -0.15f; RED_DEAD -> -0.4f }
+    val coverBrightness: Float get() = when (this) { DARK -> -0.2f; LIGHT -> 0f; TERMINAL -> -0.25f; NOTEBOOK -> -0.2f; RETRO -> -0.15f; RED_DEAD -> -0.4f }
     val coverSaturation: Float get() = when (this) { TERMINAL -> 0.6f; RETRO -> 0.9f; RED_DEAD -> 0.3f; else -> 1f }
     val coverTint: Long? get() = when (this) { TERMINAL -> 0x1FBF55; RETRO -> 0xFFE628; RED_DEAD -> 0xC4281C; else -> null }
     /** The star on a cover sits on a dark circle, so it needs a bright accent in every theme (white for Red Dead) */
@@ -108,7 +117,8 @@ object ThemeStore {
 
     fun load() {
         val k = Prefs.plain.getString("theme", null)
-        theme = AppTheme.values().firstOrNull { it.key == k } ?: AppTheme.DARK
+        val found = AppTheme.values().firstOrNull { it.key == k } ?: AppTheme.DARK
+        theme = if (found.isArchived) AppTheme.DARK else found
     }
 
     fun select(t: AppTheme) {
@@ -430,24 +440,51 @@ fun fmt(ts: Long?, time: Boolean = true): String {
 
 // MARK: - Modifiers
 
-/** Card background in the style of the chosen theme: glow (Dark), soft shadow (Light), outlined glow (Terminal),
- *  hard offset block (Retro), red banner strip (Red Dead). */
+/** Card background in the style of the chosen theme: multi-layer soft BlurMaskFilter glow (Dark/Terminal)
+ *  matching iOS GlowCard 1:1, soft shadow (Light), hard offset block (Notebook/Retro), red banner strip (Red Dead). */
 fun Modifier.glowCard(radius: Dp = 14.dp, compact: Boolean = false): Modifier {
-    val p = ThemeStore.theme.palette
+    val theme = ThemeStore.theme
+    val p = theme.palette
     val shape = RoundedCornerShape(radius)
     val g = c(p.glow)
     val line = c(p.line)
+    val notebook = theme.isNotebook
     var m: Modifier = this
     when (p.card) {
-        CardStyle.GLOW -> m = if (compact) {
-            m.shadow(10.dp, shape, ambientColor = g, spotColor = g).shadow(4.dp, shape, ambientColor = g, spotColor = g)
-        } else {
-            m.shadow(18.dp, shape, ambientColor = g, spotColor = g).shadow(6.dp, shape, ambientColor = g, spotColor = g)
+        CardStyle.GLOW, CardStyle.TERMINAL -> m = m.drawBehind {
+            val r = radius.toPx()
+            val layers = if (compact) {
+                listOf(0.85f to 5.dp.toPx(), 0.45f to 13.dp.toPx())
+            } else {
+                listOf(0.85f to 5.dp.toPx(), 0.50f to 15.dp.toPx(), 0.25f to 32.dp.toPx())
+            }
+            val ctx = drawContext.canvas
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            for ((alpha, blur) in layers) {
+                paint.color = android.graphics.Color.argb(
+                    (alpha * 255).toInt(),
+                    ((p.glow shr 16) and 0xFF).toInt(),
+                    ((p.glow shr 8) and 0xFF).toInt(),
+                    (p.glow and 0xFF).toInt()
+                )
+                paint.maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                ctx.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
+            }
         }
-        CardStyle.SOFT -> m = m.shadow(6.dp, shape, ambientColor = Color(0x44000000), spotColor = Color(0x44000000))
-        CardStyle.TERMINAL -> m = m.shadow(14.dp, shape, ambientColor = g, spotColor = g)
+        CardStyle.SOFT -> m = m.drawBehind {
+            val r = radius.toPx()
+            val ctx = drawContext.canvas
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            val layers = listOf(Triple(0.06f, 6.dp.toPx(), 2.dp.toPx()), Triple(0.04f, 18.dp.toPx(), 6.dp.toPx()))
+            for ((alpha, blur, dy) in layers) {
+                paint.color = android.graphics.Color.argb((alpha * 255).toInt(), 0, 0, 0)
+                paint.maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                ctx.nativeCanvas.drawRoundRect(0f, dy, size.width, size.height + dy, r, r, paint)
+            }
+        }
         CardStyle.PIXEL -> m = m.drawBehind {
-            drawRoundRect(g, topLeft = Offset(4.dp.toPx(), 4.dp.toPx()), size = size,
+            val off = if (notebook) 4.dp.toPx() else 3.dp.toPx()
+            drawRoundRect(g, topLeft = Offset(off, off), size = size,
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.toPx()))
         }
         CardStyle.WESTERN -> m = m.shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
@@ -455,15 +492,21 @@ fun Modifier.glowCard(radius: Dp = 14.dp, compact: Boolean = false): Modifier {
     m = m.clip(shape).background(c(p.surface))
     when (p.card) {
         CardStyle.GLOW -> {}
-        CardStyle.PIXEL -> m = m.border(2.dp, line, shape)
+        CardStyle.PIXEL -> m = m.border(if (notebook) 2.5.dp else 2.dp, line, shape)
         CardStyle.WESTERN -> m = m.border(1.dp, line, shape).drawWithContent {
             drawContent()
-            // red banner along the top edge with a torn-paper lower edge (same pattern as the iOS TornBand)
             drawPath(tornBandPath(size.width, 9.dp.toPx()), c(p.accent))
         }
         else -> m = m.border(1.dp, line, shape)
     }
     return m
+}
+
+/** Matches iOS AssignCardModifier / QuizCardModifier: glowCard + 1dp subtle border in Dark glow mode. */
+fun Modifier.assignCard(radius: Dp = 14.dp, border: Color = Theme.line): Modifier {
+    val shape = RoundedCornerShape(radius)
+    val isGlow = ThemeStore.theme.palette.card == CardStyle.GLOW
+    return glowCard(radius).then(if (isGlow) Modifier.border(1.dp, border, shape) else Modifier)
 }
 
 /** Banner whose bottom edge is ragged like torn paper; fixed pattern, so it never changes between redraws */
@@ -614,13 +657,13 @@ fun CountBadge(n: Int, color: Color = Theme.accent) {
 fun AccentButton(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Button(
         onClick = onClick, enabled = enabled, modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = Theme.accent, contentColor = Theme.onAccent,
             disabledContainerColor = Theme.accent.copy(alpha = 0.35f), disabledContentColor = Theme.onAccent.copy(alpha = 0.6f)
         ),
         contentPadding = PaddingValues(vertical = 14.dp)
-    ) { Text(text, fontWeight = FontWeight.SemiBold) }
+    ) { Text(text, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
@@ -628,13 +671,14 @@ fun QuietButton(text: String, color: Color = Theme.txt, enabled: Boolean = true,
                 onClick: () -> Unit) {
     Button(
         onClick = onClick, enabled = enabled, modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = CircleShape,
+        border = BorderStroke(1.dp, Theme.line),
         colors = ButtonDefaults.buttonColors(
             containerColor = Theme.surface2, contentColor = color,
             disabledContainerColor = Theme.surface2, disabledContentColor = color.copy(alpha = 0.4f)
         ),
-        contentPadding = PaddingValues(vertical = 12.dp)
-    ) { Text(text, fontWeight = FontWeight.Medium) }
+        contentPadding = PaddingValues(vertical = 13.dp)
+    ) { Text(text, fontWeight = FontWeight.SemiBold) }
 }
 
 /** Plain text tabs ("All / In progress / ...") with the selected one in the accent colour. */

@@ -515,8 +515,6 @@ fun SwitchRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Stri
             T(title, Theme.txt, 15, FontWeight.SemiBold)
             T(subtitle, Theme.muted, 12, maxLines = 2)
         }
-        Switch(checked, onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent, checkedThumbColor = Theme.onAccent,
-                uncheckedTrackColor = Theme.surface2, uncheckedThumbColor = Theme.muted))
+        IosToggle(checked, onChange)
     }
 }

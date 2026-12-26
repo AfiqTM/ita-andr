@@ -269,6 +269,39 @@ fun CoursesScreen(go: Go) {
     }
 }
 
+// Course formatting helpers matching iOS CourseHeader.swift
+val Course.sectionLabel: String?
+    get() {
+        val m = Regex("""section\s*0*(\d+)""", RegexOption.IGNORE_CASE).find(fullname) ?: return null
+        val n = m.groupValues[1].toIntOrNull() ?: return null
+        return "Section %02d".format(n)
+    }
+
+val Course.cardTitle: String
+    get() = sectionLabel?.let { "$subjectName $it" } ?: subjectName
+
+fun Course.courseCode(): String {
+    val re = Regex("""\b(?!SEM\b)([A-Z]{2,6})\s*(\d{3,4})\b""", RegexOption.IGNORE_CASE)
+    for (src in listOf((shortname ?: "").replace("_", " "), fullname.replace("_", " "))) {
+        val m = re.find(src)
+        if (m != null) return "${m.groupValues[1].uppercase(Locale.US)} ${m.groupValues[2]}"
+    }
+    return (shortname ?: fullname).replace("_", " ")
+        .replace(Regex("""\s*\bSEM\s*\d+\b""", RegexOption.IGNORE_CASE), "")
+        .trim()
+}
+
+fun Course.semShortLabel(): String {
+    val re = Regex("""\bSEM\s*(\d+)""", RegexOption.IGNORE_CASE)
+    for (src in listOf(fullname, shortname ?: "")) {
+        val m = re.find(src)
+        if (m != null) return "SEM ${m.groupValues[1]}"
+    }
+    return "SEM 1"
+}
+
+fun Course.coverTags(): List<String> = listOf(sectionLabel ?: "Public", semShortLabel())
+
 @Composable
 fun CourseCard(course: Course) {
     Column(Modifier.fillMaxWidth().glowCard()) {
@@ -284,7 +317,7 @@ fun CourseCard(course: Course) {
             } else DefaultCover(course)
         }
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            T(course.fullname.replace("_", " "), Theme.txt, 15, FontWeight.SemiBold)
+            T(course.cardTitle, Theme.txt, 15, FontWeight.SemiBold)
             course.progress?.let { p ->
                 val frac = (p / 100).toFloat().coerceIn(0f, 1f)
                 Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Theme.line)) {
@@ -356,16 +389,39 @@ private fun coverFilter(t: AppTheme): ColorFilter {
 }
 
 // Used when a course has no (usable) image: a tonal gradient picked per course, from the current theme
+// Matches iOS DefaultCover: tan course code + thin vertical dividers + Section/SEM tags
 @Composable
 fun DefaultCover(course: Course) {
     val t = ThemeStore.theme
     val p = t.covers[Math.abs(course.id) % t.covers.size]
+    val accentCol = if (t == AppTheme.RED_DEAD) Color.White else Theme.accent
+    val tags = remember(course.id, course.fullname, course.shortname) { course.coverTags() }
+    val code = remember(course.id, course.fullname, course.shortname) { course.courseCode() }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF000000L or p.first), Color(0xFF000000L or p.second))))) {
-        BookGlyph(Theme.accent.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 22.dp))
-        T((course.shortname ?: course.fullname).replace("_", " "),
-            if (t == AppTheme.RED_DEAD) Color.White else Theme.accent.copy(alpha = 0.92f),
-            if (t == AppTheme.RETRO) 19 else 22, FontWeight.Bold,
-            Modifier.align(Alignment.BottomStart).padding(14.dp), maxLines = 1, heading = true)
+        BookGlyph(accentCol.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 20.dp))
+        Row(
+            Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            T(
+                code,
+                accentCol.copy(alpha = 0.92f),
+                if (t == AppTheme.RETRO) 18 else 24,
+                FontWeight.Bold,
+                maxLines = 1,
+                heading = true
+            )
+            tags.forEach { tag ->
+                Box(
+                    Modifier
+                        .width(1.dp)
+                        .height(13.5.dp)
+                        .background(accentCol.copy(alpha = 0.45f))
+                )
+                T(tag, accentCol.copy(alpha = 0.85f), 12, FontWeight.Medium, maxLines = 1)
+            }
+        }
     }
 }
 

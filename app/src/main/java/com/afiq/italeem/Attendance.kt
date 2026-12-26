@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,19 +14,33 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Feedback
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -65,6 +80,65 @@ class AttRecord(
     val date: String, val time: String, val desc: String, val status: String,
     val points: String, val remarks: String, val kind: AttKind
 )
+
+// MARK: - Own marks on sessions (cancelled / holiday / disputed / online), synced via Google Drive (iTaleem-sync.json)
+
+enum class AttMark(val label: String, val icon: ImageVector) {
+    CANCELLED("Cancelled", Icons.Filled.Cancel),
+    HOLIDAY("Holiday", Icons.Filled.WbSunny),
+    DISPUTED("Disputed", Icons.Filled.Feedback),
+    ONLINE("Online", Icons.Filled.Videocam);
+
+    val color: Color
+        get() = when (this) {
+            CANCELLED -> Theme.muted
+            HOLIDAY -> Theme.accent
+            DISPUTED -> Tone.amber
+            ONLINE -> Tone.blue
+        }
+
+    companion object {
+        fun of(raw: String?) = values().firstOrNull { it.label == raw || it.name == raw }
+    }
+}
+
+object AttMarkStore {
+    private const val KEY = "attendance.marks"
+    private const val UPDATED_KEY = "attendance.marks.updated"
+
+    fun key(moduleId: Int, r: AttRecord): String = "$moduleId|${r.date}|${r.time}|${r.desc}"
+
+    fun load(): Map<String, String> = tryOrNull {
+        Prefs.plain.getString(KEY, null)?.let {
+            AppJson.decodeFromString(MapSerializer(String.serializer(), String.serializer()), it)
+        }
+    } ?: emptyMap()
+
+    fun save(m: Map<String, String>) {
+        Prefs.plain.edit()
+            .putString(KEY, AppJson.encodeToString(MapSerializer(String.serializer(), String.serializer()), m))
+            .putLong(UPDATED_KEY, System.currentTimeMillis())
+            .apply()
+        DriveSync.localChanged()
+    }
+
+    fun syncSnapshot(): SyncAttMarks? {
+        val marks = load()
+        val t = Prefs.plain.getLong(UPDATED_KEY, 0L)
+        return when {
+            t > 0L -> SyncAttMarks(updated = t, marks = marks)
+            marks.isNotEmpty() -> SyncAttMarks(updated = 1L, marks = marks)
+            else -> null
+        }
+    }
+
+    fun applySync(s: SyncAttMarks) {
+        Prefs.plain.edit()
+            .putString(KEY, AppJson.encodeToString(MapSerializer(String.serializer(), String.serializer()), s.marks))
+            .putLong(UPDATED_KEY, s.updated)
+            .apply()
+    }
+}
 
 class AttSummary {
     val rows = mutableListOf<Pair<String, String>>()
@@ -407,6 +481,16 @@ fun AttendanceScreen(
     var showDebug by remember { mutableStateOf(false) }
     var kindFilter by remember { mutableStateOf<AttKind?>(null) }
     var reversed by remember { mutableStateOf(false) }
+    var marks by remember { mutableStateOf(AttMarkStore.load()) }
+
+    LaunchedEffect(DriveSync.appliedTick) { marks = AttMarkStore.load() }
+
+    fun setMark(key: String, mark: AttMark?) {
+        val next = marks.toMutableMap()
+        if (mark != null) next[key] = mark.label else next.remove(key)
+        marks = next
+        AttMarkStore.save(next)
+    }
 
     suspend fun loadSummary() {
         try {
@@ -477,7 +561,15 @@ fun AttendanceScreen(
                     }
                     item {
                         Column(Modifier.fillMaxWidth().glowCard()) {
-                            shown.forEach { RecordRow(it) }
+                            shown.forEachIndexed { idx, r ->
+                                val k = AttMarkStore.key(cmid, r)
+                                RecordRow(
+                                    r = r,
+                                    mark = AttMark.of(marks[k]),
+                                    showLine = idx < shown.lastIndex,
+                                    onMark = { m -> setMark(k, m) }
+                                )
+                            }
                             if (shown.isEmpty()) T("No sessions with this status.", Theme.muted, modifier = Modifier.padding(14.dp))
                         }
                     }
@@ -585,8 +677,17 @@ private fun SummaryCard(s: AttSummary?, note: String?) {
 }
 
 @Composable
-private fun RecordRow(r: AttRecord) {
-    Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun RecordRow(
+    r: AttRecord,
+    mark: AttMark? = null,
+    showLine: Boolean = true,
+    onMark: (AttMark?) -> Unit = {}
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().then(if (showLine) Modifier.bottomLine() else Modifier).padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             T(r.date, Theme.txt, 15, FontWeight.Medium)
             if (r.time.isNotEmpty()) T(r.time, Theme.accent, 12)
@@ -595,6 +696,57 @@ private fun RecordRow(r: AttRecord) {
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             StatusPill(if (r.status.isEmpty() || r.status == "?") AttKind.PENDING.label else r.status, r.kind.color)
+            Box {
+                if (mark != null) {
+                    val col = mark.color
+                    Row(
+                        Modifier
+                            .clip(CircleShape)
+                            .drawBehind {
+                                val sw = 1.dp.toPx()
+                                drawRoundRect(
+                                    color = col.copy(alpha = 0.7f),
+                                    cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                                    style = Stroke(width = sw, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
+                                )
+                            }
+                            .clickable { menuOpen = true }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(mark.icon, null, tint = col, modifier = Modifier.size(12.dp))
+                        T(mark.label, col, 11, FontWeight.SemiBold)
+                    }
+                } else {
+                    Row(
+                        Modifier.clip(CircleShape).clickable { menuOpen = true }.padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(Icons.Filled.LocalOffer, null, tint = Theme.muted, modifier = Modifier.size(11.dp))
+                        T("Mark", Theme.muted, 11)
+                    }
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    AttMark.values().forEach { m ->
+                        DropdownMenuItem(
+                            text = { T(m.label, Theme.txt, 14) },
+                            leadingIcon = {
+                                Icon(if (mark == m) Icons.Filled.Check else m.icon, null, tint = if (mark == m) Theme.accent else m.color, modifier = Modifier.size(18.dp))
+                            },
+                            onClick = { menuOpen = false; onMark(m) }
+                        )
+                    }
+                    if (mark != null) {
+                        DropdownMenuItem(
+                            text = { T("Clear mark", Tone.red, 14) },
+                            leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Tone.red, modifier = Modifier.size(18.dp)) },
+                            onClick = { menuOpen = false; onMark(null) }
+                        )
+                    }
+                }
+            }
             if (r.points.isNotEmpty()) T(r.points, Theme.muted, 12)
         }
     }

@@ -498,14 +498,14 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                         }
 
                         error?.let {
-                            Box(Modifier.fillMaxWidth().glowCard().padding(12.dp)) {
+                            Box(Modifier.fillMaxWidth().assignCard().padding(12.dp)) {
                                 T(it, Tone.amber, 13)
                             }
                         }
 
                         questions.forEachIndexed { idx, pq ->
                             Column(
-                                Modifier.fillMaxWidth().glowCard().padding(16.dp),
+                                Modifier.fillMaxWidth().assignCard().padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 T("QUESTION ${pq.slot.takeIf { it > 0 } ?: (idx + 1)}", Theme.muted, 11, FontWeight.SemiBold)
@@ -615,7 +615,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                     ) {
                         T("ATTEMPT REVIEW", Theme.muted, 11, FontWeight.SemiBold)
                         error?.let {
-                            Box(Modifier.fillMaxWidth().glowCard().padding(14.dp)) {
+                            Box(Modifier.fillMaxWidth().assignCard().padding(14.dp)) {
                                 T(it, Tone.amber, 13)
                             }
                         }
@@ -625,7 +625,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                             val rev = reviewData
                             if (rev != null) {
                                 Column(
-                                    Modifier.fillMaxWidth().glowCard().padding(16.dp),
+                                    Modifier.fillMaxWidth().assignCard().padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     T("Summary", Theme.txt, 16, FontWeight.SemiBold)
@@ -638,7 +638,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                 }
                                 rev.questions.forEachIndexed { idx, q ->
                                     Column(
-                                        Modifier.fillMaxWidth().glowCard().padding(16.dp),
+                                        Modifier.fillMaxWidth().assignCard().padding(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -683,7 +683,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                         val q = quiz
                         error?.let {
                             Row(
-                                Modifier.fillMaxWidth().glowCard().padding(14.dp),
+                                Modifier.fillMaxWidth().assignCard().padding(14.dp),
                                 verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -695,7 +695,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                         if (q != null) {
                             if (preventReasons.isNotEmpty()) {
                                 Column(
-                                    Modifier.fillMaxWidth().glowCard().padding(14.dp),
+                                    Modifier.fillMaxWidth().assignCard().padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     preventReasons.forEach { reason ->
@@ -707,7 +707,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                 }
                             } else if (online && (inProgress != null || accessInfo?.canattempt != false)) {
                                 Row(
-                                    Modifier.fillMaxWidth().glowCard().padding(14.dp),
+                                    Modifier.fillMaxWidth().assignCard().padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
@@ -723,7 +723,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                 add("Attempts allowed" to if ((q.attempts ?: 0) > 0) q.attempts.toString() else "Unlimited")
                                 q.grade?.let { add("Maximum grade" to mark(it)) }
                             }
-                            Column(Modifier.fillMaxWidth().glowCard()) {
+                            Column(Modifier.fillMaxWidth().assignCard()) {
                                 rows.forEachIndexed { idx, (label, value) ->
                                     Row(
                                         Modifier.fillMaxWidth()
@@ -739,7 +739,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
 
                             q.intro?.takeIf { it.plainText.isNotEmpty() }?.let {
                                 Column(
-                                    Modifier.fillMaxWidth().glowCard().padding(16.dp),
+                                    Modifier.fillMaxWidth().assignCard().padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     T("DESCRIPTION", Theme.muted, 11, FontWeight.SemiBold)
@@ -748,7 +748,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                             }
 
                             if (attempts.isNotEmpty()) {
-                                Column(Modifier.fillMaxWidth().glowCard()) {
+                                Column(Modifier.fillMaxWidth().assignCard()) {
                                     T(
                                         "YOUR ATTEMPTS", Theme.muted, 11, FontWeight.SemiBold,
                                         modifier = Modifier.padding(start = 14.dp, top = 14.dp, bottom = 8.dp)
@@ -796,7 +796,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                         } else if (loading) {
                             QuizSkeletonView()
                         } else if (error == null) {
-                            Box(Modifier.fillMaxWidth().glowCard().padding(16.dp)) {
+                            Box(Modifier.fillMaxWidth().assignCard().padding(16.dp)) {
                                 T("Quiz details aren't available yet.", Theme.muted, 14)
                             }
                         }

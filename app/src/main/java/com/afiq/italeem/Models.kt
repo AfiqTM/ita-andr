@@ -167,7 +167,7 @@ object FlexBoolSerializer : KSerializer<Boolean> {
     @Serializable(with = FlexBoolSerializer::class) val cansubmit: Boolean? = null,
     @Serializable(with = FlexBoolSerializer::class) val locked: Boolean? = null
 )
-@Serializable data class Sub(val status: String? = null, val plugins: List<SubPlugin>? = null)
+@Serializable data class Sub(val status: String? = null, val timemodified: Long? = null, val plugins: List<SubPlugin>? = null)
 @Serializable data class SubPlugin(
     val type: String? = null,
     val fileareas: List<FileArea>? = null,

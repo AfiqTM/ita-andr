@@ -24,10 +24,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.text.SimpleDateFormat
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -309,7 +316,7 @@ fun AssignmentsTabScreen(go: Go) {
                                             T(i.courseName, Theme.muted, 12)
                                             if (i.due > 0) T("Due " + fmt(i.due), Theme.accent, 12)
                                         }
-                                        PillWithMarkMenu(i, now, uid) { m -> model.setMark(uid, i.id, m) }
+                                        AssignStatusPill(i, now)
                                     }
                                 }
                             }
@@ -327,42 +334,14 @@ fun AssignmentsTabScreen(go: Go) {
 }
 
 @Composable
-private fun PillWithMarkMenu(i: AssignItem, now: Long, uid: Int, onMark: (AssignmentMark?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val label: String
-    val color: Color
+private fun AssignStatusPill(i: AssignItem, now: Long) {
     when {
-        i.graded -> { label = if (i.grade.isEmpty()) "Graded" else "Graded: ${i.grade}"; color = Tone.blue }
-        i.submitted -> { label = "Submitted"; color = Tone.green }
-        i.mark == AssignmentMark.GROUPMATE -> { label = "Groupmate"; color = Tone.green }
-        i.mark == AssignmentMark.DONE -> { label = "Done"; color = Tone.green }
-        i.overdue(now) -> { label = "Overdue"; color = Tone.red }
-        i.subStatus == "draft" -> { label = "Draft"; color = Tone.amber }
-        else -> { label = "Not submitted"; color = Theme.muted }
-    }
-    Box {
-        Box(if (!i.submitted && uid > 0) Modifier.clickable { open = true } else Modifier) {
-            StatusPill(label, color)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { T("Mark as done", Theme.txt, 14) },
-                leadingIcon = { Icon(Icons.Filled.CheckCircle, null, tint = Tone.green, modifier = Modifier.size(18.dp)) },
-                onClick = { open = false; onMark(AssignmentMark.DONE) }
-            )
-            DropdownMenuItem(
-                text = { T("Submitted by groupmate", Theme.txt, 14) },
-                leadingIcon = { Icon(Icons.Filled.Groups, null, tint = Tone.blue, modifier = Modifier.size(18.dp)) },
-                onClick = { open = false; onMark(AssignmentMark.GROUPMATE) }
-            )
-            if (i.mark != null) {
-                DropdownMenuItem(
-                    text = { T("Undo mark", Tone.red, 14) },
-                    leadingIcon = { Icon(Icons.Filled.Undo, null, tint = Tone.red, modifier = Modifier.size(18.dp)) },
-                    onClick = { open = false; onMark(null) }
-                )
-            }
-        }
+        i.graded -> StatusPill(if (i.grade.isEmpty()) "Graded" else "Graded: ${i.grade}", Tone.blue)
+        i.submitted -> StatusPill("Submitted", Tone.green)
+        i.mark != null -> StatusPill(i.mark.label, Tone.green)
+        i.overdue(now) -> StatusPill("Overdue", Tone.red)
+        i.subStatus == "draft" -> StatusPill("Draft", Tone.amber)
+        else -> StatusPill("Not submitted", Theme.muted)
     }
 }
 
@@ -502,81 +481,40 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
             val a = assign
             if (a != null) {
                 val (localMark, _) = remember(a.id, app.assignments.items) { AssignmentMark.get(uid, a.id) }
-                var markMenu by remember { mutableStateOf(false) }
-                val grading = (status?.lastattempt?.gradingstatus ?: "-").replace("notgraded", "Not graded").capitalizedWords()
-                val submission = when {
-                    subStatus.isNotEmpty() -> subStatus.capitalizedWords()
-                    localMark != null -> localMark.label
-                    else -> "Not submitted"
-                }
-                val grade = status?.feedback?.gradefordisplay ?: ""
-                val isSubmitted = subStatus == "submitted" || grade.isNotEmpty() || localMark != null
+                val grade = (status?.feedback?.gradefordisplay ?: "").plainText
+                val isSubmitted = subStatus == "submitted" || grade.isNotEmpty()
+                val isDraft = subStatus == "draft"
                 val isGraded = status?.lastattempt?.gradingstatus == "graded" || grade.isNotEmpty()
+                val submittedTime = status?.lastattempt?.submission?.timemodified?.takeIf { (isSubmitted || isDraft) && it > 0 }
 
-                // 3-step progress stepper (Assigned -> Submitted -> Graded)
-                AssignStepper(isSubmitted = isSubmitted, isGraded = isGraded)
+                // Exact iOS Progress Card (3-node timeline stepper + inline 2-choice Mark as done menu)
+                AssignProgressCard(
+                    dueTs = a.duedate ?: 0L,
+                    submittedTime = submittedTime,
+                    isSubmitted = isSubmitted,
+                    isDraft = isDraft,
+                    isGraded = isGraded,
+                    grade = grade,
+                    localMark = localMark,
+                    canMark = uid > 0 && !isSubmitted && !isGraded,
+                    onMark = { m -> app.assignments.setMark(uid, a.id, m) }
+                )
 
-                // Status card with inline Mark as done menu
-                Column(Modifier.fillMaxWidth().glowCard()) {
-                    InfoRow("Due", fmt(a.duedate))
-                    Row(
-                        Modifier.fillMaxWidth().bottomLine().padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        T("Submission status", Theme.muted, modifier = Modifier.width(148.dp))
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            T(submission, if (isSubmitted) Tone.green else Theme.txt, modifier = Modifier.weight(1f))
-                            if (subStatus != "submitted" && grade.isEmpty() && uid > 0) {
-                                Box {
-                                    Box(
-                                        Modifier.clip(CircleShape)
-                                            .background(if (localMark != null) Tone.green.copy(alpha = 0.16f) else Theme.accent.copy(alpha = 0.16f))
-                                            .clickable { markMenu = true }
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    ) {
-                                        T(if (localMark != null) "Change" else "Mark done",
-                                            if (localMark != null) Tone.green else Theme.accent, 11, FontWeight.SemiBold)
-                                    }
-                                    DropdownMenu(expanded = markMenu, onDismissRequest = { markMenu = false }) {
-                                        DropdownMenuItem(
-                                            text = { T("Mark as done", Theme.txt, 14) },
-                                            onClick = { markMenu = false; app.assignments.setMark(uid, a.id, AssignmentMark.DONE) }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { T("Submitted by groupmate", Theme.txt, 14) },
-                                            onClick = { markMenu = false; app.assignments.setMark(uid, a.id, AssignmentMark.GROUPMATE) }
-                                        )
-                                        if (localMark != null) {
-                                            DropdownMenuItem(
-                                                text = { T("Undo mark", Tone.red, 14) },
-                                                onClick = { markMenu = false; app.assignments.setMark(uid, a.id, null) }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    InfoRow("Grading status", grading, showLine = grade.isNotEmpty())
-                    if (grade.isNotEmpty()) InfoRow("Grade", grade.plainText, showLine = false)
-                }
-
-                // Feedback card (when graded or feedback text exists)
+                // Feedback card (when graded)
                 if (isGraded) {
-                    Column(Modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.fillMaxWidth().assignCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         T("FEEDBACK", Theme.muted, 11, FontWeight.SemiBold)
-                        T(if (grade.isNotEmpty()) grade.plainText else "Graded", Theme.accent, 22, FontWeight.Bold)
+                        T(if (grade.isNotEmpty()) grade else "Graded", Theme.accent, 22, FontWeight.Bold)
                     }
                 }
 
                 a.intro?.takeIf { it.plainText.isNotEmpty() }?.let {
-                    HT(it, Theme.txt, modifier = Modifier.fillMaxWidth().glowCard().padding(16.dp))
+                    HT(it, Theme.txt, modifier = Modifier.fillMaxWidth().assignCard().padding(16.dp))
                 }
                 // lecturer's attached files (clean 16sp rows without extension tags)
                 val intro = (a.introattachments ?: emptyList()).filter { it.fileurl != null }
                 if (intro.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().glowCard().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                    Row(Modifier.fillMaxWidth().assignCard().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             T("ATTACHMENTS", Theme.muted, 11, FontWeight.SemiBold)
@@ -599,8 +537,8 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                 // submission card
                 val fileOn = a.enabled("file")
                 val textOn = a.enabled("onlinetext")
-                Column(Modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    T("SUBMISSION", Theme.muted, 12)
+                Column(Modifier.fillMaxWidth().assignCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    T("YOUR SUBMISSION", Theme.muted, 12, FontWeight.Normal)
                     QueuedNote(a.id)
                     if (!(fileOn || textOn)) {
                         T("This assignment doesn't accept online submissions.", Theme.muted)
@@ -646,10 +584,27 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                                     IconButton({ picked.remove(f) }) { Icon(Icons.Filled.Cancel, "Remove", tint = Theme.muted) }
                                 }
                             }
-                            Row(Modifier.clickable { picker.launch(arrayOf("*/*")) }.padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Filled.AttachFile, null, tint = Theme.accent)
-                                T("Add file", Theme.accent)
+                            // Full-width dashed Add file button matching iOS 1:1
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .drawBehind {
+                                        val sw = 1.dp.toPx()
+                                        val r = 12.dp.toPx()
+                                        drawRoundRect(
+                                            color = Theme.accent.copy(alpha = 0.35f),
+                                            cornerRadius = CornerRadius(r, r),
+                                            style = Stroke(width = sw, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+                                        )
+                                    }
+                                    .clickable { picker.launch(arrayOf("*/*")) }
+                                    .padding(vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Filled.AttachFile, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                T("Add file", Theme.accent, 15, FontWeight.SemiBold)
                             }
                             if (removedFiles.isNotEmpty()) T("${removedFiles.size} file(s) will be removed when you save.", Theme.muted, 12)
                         }
@@ -663,14 +618,25 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                         val canSubmitDraft = subStatus == "draft" || status?.lastattempt?.cansubmit == true
                         val saveLabel = if (hasSubmission) (if (usesDrafts) "Save changes" else "Update submission")
                                         else (if (usesDrafts) "Save draft" else "Submit")
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            AccentButton(saveLabel, enabled = !busy, modifier = Modifier.weight(1f)) { save(a, false) }
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AccentButton(saveLabel, enabled = !busy, modifier = Modifier.fillMaxWidth()) { save(a, false) }
                             if (usesDrafts && canSubmitDraft) {
-                                QuietButton("Submit for grading", enabled = !busy, modifier = Modifier.weight(1f)) { save(a, true) }
+                                QuietButton("Submit for grading", enabled = !busy, modifier = Modifier.fillMaxWidth()) { save(a, true) }
                             }
                         }
-                        if (hasSubmission) QuietButton("Remove submission", Tone.red.copy(alpha = 0.85f), enabled = !busy,
-                            modifier = Modifier.fillMaxWidth()) { confirmRemove = true }
+                        if (hasSubmission) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable(enabled = !busy) { confirmRemove = true }
+                                    .padding(top = 4.dp, bottom = 2.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Delete, null, tint = Tone.red, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                T("Remove submission", Tone.red, 14, FontWeight.Medium)
+                            }
+                        }
                         if (busy) Spinner()
                     }
                 }
@@ -705,49 +671,171 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
     }
 }
 
-@Composable
-private fun AssignStepper(isSubmitted: Boolean, isGraded: Boolean) {
-    val steps = listOf(
-        Triple("Assigned", true, Theme.accent),
-        Triple("Submitted", isSubmitted, if (isSubmitted) Tone.green else Theme.muted),
-        Triple("Graded", isGraded, if (isGraded) Tone.blue else Theme.muted)
-    )
-    Row(
-        Modifier.fillMaxWidth().glowCard().padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        steps.forEachIndexed { idx, (label, done, color) ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(
-                    Modifier.size(24.dp).clip(CircleShape)
-                        .background(if (done) color else Theme.surface2),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (done) Icon(Icons.Filled.Check, null, tint = Theme.onAccent, modifier = Modifier.size(14.dp))
-                }
-                T(label, if (done) Theme.txt else Theme.muted, 11, if (done) FontWeight.SemiBold else FontWeight.Normal)
-            }
-            if (idx < steps.lastIndex) {
-                val lineActive = (idx == 0 && isSubmitted) || (idx == 1 && isGraded)
-                Box(
-                    Modifier.weight(1f).height(2.dp).padding(horizontal = 6.dp)
-                        .background(if (lineActive) Theme.accent else Theme.line)
-                )
-            }
-        }
+private fun assignFormatDuration(sec: Long): String {
+    val d = sec / 86400
+    val h = (sec % 86400) / 3600
+    val m = (sec % 3600) / 60
+    return when {
+        d > 0 -> "$d day${if (d == 1L) "" else "s"} $h hr"
+        h > 0 -> "$h hr $m min"
+        else -> "${maxOf(1L, m)} min"
     }
 }
 
 @Composable
-private fun InfoRow(k: String, v: String, showLine: Boolean = true) {
-    // Red Dead's Zilla Slab is wider than the other fonts: a wider label column plus a gap keeps "Submission status" off the value
-    Row(
-        Modifier.fillMaxWidth().then(if (showLine) Modifier.bottomLine() else Modifier).padding(14.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+private fun AssignProgressCard(
+    dueTs: Long,
+    submittedTime: Long?,
+    isSubmitted: Boolean,
+    isDraft: Boolean,
+    isGraded: Boolean,
+    grade: String,
+    localMark: AssignmentMark?,
+    canMark: Boolean,
+    onMark: (AssignmentMark?) -> Unit
+) {
+    val nowTs = System.currentTimeMillis() / 1000
+    val isOverdue = !isSubmitted && localMark == null && dueTs > 0 && dueTs < nowTs
+    val dateFmt = remember { SimpleDateFormat("d MMM yyyy", Locale.US) }
+    val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.US) }
+
+    val pillPair = when {
+        isGraded -> "Graded" to Tone.green
+        isSubmitted -> "Submitted" to Tone.green
+        localMark != null -> localMark.label to Tone.green
+        isDraft -> "Draft" to Tone.amber
+        isOverdue -> "Overdue" to Tone.red
+        else -> "Not Submitted" to Theme.muted
+    }
+
+    val line1Color = if (isSubmitted || isDraft) Theme.accent else Theme.line
+    val line2Color = if (isGraded) Theme.accent else Theme.line
+    val node1Filled = isSubmitted || isDraft
+    val node1Stroke = if (isOverdue) Tone.red else Theme.accent
+    val node2Filled = isGraded
+    val node2Stroke = if (isSubmitted || isDraft) Theme.accent else if (isOverdue) Tone.red else Theme.line
+    val node3Filled = isGraded
+    val node3Stroke = Theme.line
+
+    var markMenu by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier.fillMaxWidth().assignCard().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        T(k, Theme.muted, modifier = Modifier.width(148.dp))
-        T(v, Theme.txt, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            T("PROGRESS", Theme.muted, 12, modifier = Modifier.weight(1f))
+            StatusPill(pillPair.first, pillPair.second)
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 3-node horizontal timeline
+            Box(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.Center) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(0.5f))
+                    Box(Modifier.weight(1f).height(2.dp).background(line1Color))
+                    Box(Modifier.weight(1f).height(2.dp).background(line2Color))
+                    Spacer(Modifier.weight(0.5f))
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    listOf(node1Filled to node1Stroke, node2Filled to node2Stroke, node3Filled to node3Stroke).forEach { (filled, stroke) ->
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.size(13.dp)
+                                    .clip(CircleShape)
+                                    .background(if (filled) Theme.accent else Theme.surface)
+                                    .then(if (!filled) Modifier.border(2.dp, stroke, CircleShape) else Modifier)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3 aligned columns
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                // Column 1: Submitted / Draft / Not Submitted + inline Mark as done menu
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    T(
+                        if (isSubmitted) "Submitted" else if (isDraft) "Draft" else "Not Submitted",
+                        if (isSubmitted || isDraft) Theme.txt else Theme.muted,
+                        14, FontWeight.SemiBold, align = TextAlign.Center
+                    )
+                    if (submittedTime != null && submittedTime > 0) {
+                        val d = Date(submittedTime * 1000)
+                        T(dateFmt.format(d), Theme.muted, 11)
+                        T(timeFmt.format(d), Theme.muted, 11)
+                    } else if (canMark) {
+                        Box {
+                            T(
+                                localMark?.label ?: "Mark as done",
+                                if (localMark == null) Theme.accent else Tone.green,
+                                13, FontWeight.Medium, align = TextAlign.Center,
+                                modifier = Modifier.clickable { markMenu = true }.padding(vertical = 2.dp)
+                            )
+                            DropdownMenu(expanded = markMenu, onDismissRequest = { markMenu = false }) {
+                                AssignmentMark.values().forEach { mark ->
+                                    DropdownMenuItem(
+                                        text = { T(mark.label, Theme.txt, 14) },
+                                        onClick = { markMenu = false; onMark(mark) }
+                                    )
+                                }
+                                if (localMark != null) {
+                                    DropdownMenuItem(
+                                        text = { T("Clear mark", Theme.muted, 14) },
+                                        onClick = { markMenu = false; onMark(null) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Column 2: Due
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    T("Due", Theme.txt, 14, FontWeight.SemiBold)
+                    if (dueTs > 0) {
+                        val d = Date(dueTs * 1000)
+                        T(dateFmt.format(d), Theme.muted, 11)
+                        T(timeFmt.format(d), Theme.muted, 11)
+                    } else {
+                        T("No due date", Theme.muted, 11)
+                    }
+                }
+
+                // Column 3: Graded / Not graded
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    T(
+                        if (isGraded) "Graded" else "Not graded",
+                        if (isGraded) Theme.txt else Theme.muted,
+                        14, FontWeight.SemiBold
+                    )
+                    if (isGraded) {
+                        if (grade.isNotEmpty()) T(grade, Theme.accent, 11, FontWeight.SemiBold, align = TextAlign.Center)
+                    } else {
+                        T("Grading\nstatus", Theme.muted, 11, align = TextAlign.Center)
+                    }
+                }
+            }
+        }
+
+        // Bottom summary line
+        val summary = when {
+            isSubmitted && submittedTime != null && submittedTime > 0 && dueTs > 0 -> {
+                val diff = dueTs - submittedTime
+                val dur = assignFormatDuration(kotlin.math.abs(diff))
+                if (diff >= 0) "Handed in $dur before the deadline." to Theme.accent else "Handed in $dur late." to Tone.red
+            }
+            !isSubmitted && dueTs > 0 -> {
+                val diff = dueTs - nowTs
+                val dur = assignFormatDuration(kotlin.math.abs(diff))
+                if (diff >= 0) "Due in $dur." to Theme.accent else "Overdue by $dur." to Tone.red
+            }
+            else -> null
+        }
+        if (summary != null) {
+            HorizontalDivider(thickness = 1.dp, color = Theme.line)
+            T(summary.first, summary.second, 12, FontWeight.SemiBold)
+        }
     }
 }
 

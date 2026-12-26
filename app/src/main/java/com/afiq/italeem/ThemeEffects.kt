@@ -111,7 +111,7 @@ object AppIcons {
 
     private fun alias(t: AppTheme) = when (t) {
         AppTheme.DARK -> "IconDark"
-        AppTheme.LIGHT -> "IconLight"
+        AppTheme.LIGHT, AppTheme.NOTEBOOK -> "IconLight"
         AppTheme.TERMINAL -> "IconTerminal"
         AppTheme.RETRO -> "IconRetro"
         AppTheme.RED_DEAD -> "IconRedDead"
