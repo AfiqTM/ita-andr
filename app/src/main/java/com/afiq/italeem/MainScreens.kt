@@ -269,14 +269,7 @@ fun CoursesScreen(go: Go) {
     }
 }
 
-// Course formatting helpers matching iOS CourseHeader.swift
-val Course.sectionLabel: String?
-    get() {
-        val m = Regex("""section\s*0*(\d+)""", RegexOption.IGNORE_CASE).find(fullname) ?: return null
-        val n = m.groupValues[1].toIntOrNull() ?: return null
-        return "Section %02d".format(n)
-    }
-
+// Course formatting helpers matching iOS CourseHeader.swift (sectionLabel is defined in CourseHeader.kt)
 val Course.cardTitle: String
     get() = sectionLabel?.let { "$subjectName $it" } ?: subjectName
 
