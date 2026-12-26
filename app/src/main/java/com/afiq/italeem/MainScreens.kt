@@ -175,6 +175,7 @@ fun CoursesScreen(go: Go) {
 
     SavedFirstEffect(m.filter) { m.load() }
     SavedFirstEffect(Unit) { m.loadAll() }
+    LaunchedEffect(Unit) { IMaluumStore.loadIfNeeded() }
 
     Refreshable(onRefresh = { m.load(); m.loadAll() }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -303,6 +304,66 @@ fun Course.semShortLabel(): String {
 
 fun Course.coverTags(): List<String> = listOf(sectionLabel ?: "Public", semShortLabel())
 
+/** Completion percentage (0..100) based on timetable class dates across the semester (exact port of iOS CourseHeader.swift). */
+fun Course.completionProgress(timetable: TimetableData? = null, nowMillis: Long = System.currentTimeMillis()): Double? {
+    val codeNorm = courseCode().replace(" ", "").uppercase(Locale.US)
+    val target = subjectName.lowercase(Locale.US)
+    val targetWords = target.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+
+    val matched: List<TimetableClass> = if (timetable != null && timetable.classes.isNotEmpty()) {
+        val byCode = timetable.classes.filter { it.code.replace(" ", "").uppercase(Locale.US) == codeNorm }
+        if (byCode.isNotEmpty()) byCode else {
+            val byTitle = timetable.classes.filter { it.title.lowercase(Locale.US) == target }
+            if (byTitle.isNotEmpty()) byTitle else if (targetWords.isNotEmpty()) {
+                timetable.classes.filter { c ->
+                    val cw = c.title.lowercase(Locale.US).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+                    cw.size == targetWords.size && targetWords.zip(cw).all { (a, b) ->
+                        a == b || (minOf(a.length, b.length) >= 6 && a.take(6) == b.take(6))
+                    }
+                }
+            } else emptyList()
+        }
+    } else emptyList()
+
+    val isFamilyManagement = codeNorm == "CCFM2061"
+        || fullname.contains("family management", ignoreCase = true)
+        || (shortname ?: "").contains("ccfm", ignoreCase = true)
+        || matched.any {
+            it.code.replace(" ", "").uppercase(Locale.US) == "CCFM2061" ||
+                it.title.contains("family management", ignoreCase = true)
+        }
+    val activeWeeks = if (isFamilyManagement) (2..8) else (1..14)
+
+    data class SlotKey(val day: Int, val startMin: Int, val endMin: Int)
+    val slots = matched.map { SlotKey(it.day, it.startMin, it.endMin) }.distinct().ifEmpty {
+        (1..5).map { SlotKey(it, 540, 1020) }
+    }
+
+    val tz = java.util.TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+    val week1Mon = java.util.Calendar.getInstance(tz).apply {
+        clear(); set(2026, java.util.Calendar.SEPTEMBER, 28, 0, 0, 0)
+    }
+    val week8Mon = java.util.Calendar.getInstance(tz).apply {
+        clear(); set(2026, java.util.Calendar.NOVEMBER, 23, 0, 0, 0)
+    }
+
+    var total = 0
+    var passed = 0
+    for (w in activeWeeks) {
+        val base = (if (w <= 7) week1Mon else week8Mon).clone() as java.util.Calendar
+        base.add(java.util.Calendar.DAY_OF_YEAR, (if (w <= 7) (w - 1) else (w - 8)) * 7)
+        for (s in slots) {
+            val cal = base.clone() as java.util.Calendar
+            cal.add(java.util.Calendar.DAY_OF_YEAR, maxOf(0, s.day - 1))
+            val endMin = if (s.endMin > 0) s.endMin else (23 * 60 + 59)
+            cal.add(java.util.Calendar.MINUTE, endMin)
+            total++
+            if (nowMillis >= cal.timeInMillis) passed++
+        }
+    }
+    return if (total > 0) (passed.toDouble() / total.toDouble()) * 100.0 else progress
+}
+
 @Composable
 fun CourseCard(course: Course) {
     val notebook = ThemeStore.theme.isNotebook
@@ -323,12 +384,13 @@ fun CourseCard(course: Course) {
             }
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 T(course.cardTitle, Theme.txt, 15, FontWeight.SemiBold)
-                course.progress?.let { p ->
+                val pct = course.completionProgress(IMaluumStore.defaultSchedule?.timetable)
+                pct?.let { p ->
                     val frac = (p / 100).toFloat().coerceIn(0f, 1f)
                     Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Theme.line)) {
                         if (frac > 0f) Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(CircleShape).background(Theme.accent))
                     }
-                    T("${p.toInt()}% complete", Theme.muted, 12)
+                    T("${kotlin.math.round(p).toInt()}% complete", Theme.muted, 12)
                 }
             }
         }
@@ -379,15 +441,34 @@ fun SearchField(
     }
 }
 
-/** The large closed-book illustration on a course cover (solid, drawn in one colour). */
+/** The closed-book illustration on a course cover matching iOS SF Symbol `book.closed.fill`. */
 @Composable
 fun BookGlyph(tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(width = 53.dp, height = 63.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-        val u = size.width / 47f
-        drawRoundRect(tint, Offset.Zero, Size(47f * u, 41f * u), CornerRadius(7f * u))                       // cover
-        drawRoundRect(tint, Offset(5f * u, 44.5f * u), Size(40f * u, 11.5f * u), CornerRadius(5.5f * u))     // pages
-        drawRoundRect(Color.Black, Offset(7f * u, 5f * u), Size(4f * u, 28f * u), CornerRadius(2f * u),      // spine slot
-            blendMode = BlendMode.Clear)
+    Canvas(modifier.size(width = 50.dp, height = 62.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        val u = size.width / 50f
+        val body = androidx.compose.ui.graphics.Path().apply {
+            moveTo(9f * u, 2f * u)
+            lineTo(44f * u, 2f * u)
+            quadraticBezierTo(48f * u, 2f * u, 48f * u, 6f * u)
+            lineTo(48f * u, 44f * u)
+            quadraticBezierTo(48f * u, 46f * u, 46f * u, 46f * u)
+            lineTo(10f * u, 46f * u)
+            quadraticBezierTo(6.5f * u, 46f * u, 6.5f * u, 50f * u)
+            quadraticBezierTo(6.5f * u, 54f * u, 10f * u, 54f * u)
+            lineTo(46f * u, 54f * u)
+            quadraticBezierTo(48f * u, 54f * u, 48f * u, 56.5f * u)
+            quadraticBezierTo(48f * u, 59f * u, 45.5f * u, 59f * u)
+            lineTo(10f * u, 59f * u)
+            quadraticBezierTo(2f * u, 59f * u, 2f * u, 50f * u)
+            lineTo(2f * u, 9f * u)
+            quadraticBezierTo(2f * u, 2f * u, 9f * u, 2f * u)
+            close()
+        }
+        drawPath(body, tint)
+        drawRoundRect(
+            Color.Black, Offset(9.5f * u, 10f * u), Size(3.6f * u, 28f * u),
+            CornerRadius(1.8f * u), blendMode = BlendMode.Clear
+        )
     }
 }
 
@@ -434,29 +515,39 @@ fun DefaultCover(course: Course) {
                 }
             }
         } else {
-            BookGlyph(accentCol.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 20.dp))
+            BookGlyph(accentCol.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp))
         }
         Row(
-            Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 9.dp),
+            verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            T(
+            Text(
                 code,
-                accentCol.copy(alpha = 0.92f),
-                if (t == AppTheme.RETRO) 18 else 24,
-                FontWeight.Bold,
+                color = accentCol,
+                fontSize = (if (t == AppTheme.RETRO) 18 else 22).sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = headingFamily(t),
                 maxLines = 1,
-                heading = true
+                modifier = Modifier.alignByBaseline().padding(end = 2.dp)
             )
             tags.forEach { tag ->
                 Box(
                     Modifier
+                        .padding(bottom = 3.dp)
                         .width(1.dp)
                         .height(13.5.dp)
-                        .background(accentCol.copy(alpha = 0.45f))
+                        .background(accentCol.copy(alpha = 0.5f))
                 )
-                T(tag, accentCol.copy(alpha = 0.85f), 12, FontWeight.Medium, maxLines = 1)
+                Text(
+                    tag,
+                    color = accentCol.copy(alpha = 0.9f),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = bodyFamily(t),
+                    maxLines = 1,
+                    modifier = Modifier.alignByBaseline().padding(bottom = 1.5.dp)
+                )
             }
         }
     }
