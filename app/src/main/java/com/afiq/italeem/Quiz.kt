@@ -48,6 +48,19 @@ private data class QuizReviewResp(
 )
 
 @Serializable
+private data class QuizSummaryResp(
+    val questions: List<QuizSummaryQuestion> = emptyList()
+)
+
+@Serializable
+private data class QuizSummaryQuestion(
+    val slot: Int = 0,
+    val page: Int = 0,
+    val status: String? = null,
+    val state: String? = null
+)
+
+@Serializable
 private data class QuizQuestionRaw(
     val slot: Int = 0,
     val type: String? = null,
@@ -141,8 +154,12 @@ private data class ParsedQuestion(
     val promptHtml: String,
     val choices: List<ParsedChoice>,
     val matchingRows: List<ParsedMatchingRow>,
+    val gapSlots: List<ParsedMatchingRow>,
     val textFieldName: String?,
-    val textFieldValue: String
+    val textFieldValue: String,
+    val unitSelectName: String?,
+    val unitOptions: List<ParsedMatchingOption>,
+    val unitSelected: String
 )
 
 private fun parseQuizQuestionHtml(q: QuizQuestionRaw): ParsedQuestion {
@@ -206,10 +223,59 @@ private fun parseQuizQuestionHtml(q: QuizQuestionRaw): ParsedQuestion {
         }
     }
 
-    // Extract text input / textarea if no choices or matching rows
+    // Extract gapselect (<select name="...p1">) or ddwtos (placeinput hidden inputs + draghome chips)
+    val gapSlots = mutableListOf<ParsedMatchingRow>()
+    val usedNames = matchingRows.map { it.name }.toSet()
+    val genericSelectRe = Regex("""<select[^>]*name="([^"]+)"[^>]*>([\s\S]*?)</select>""", RegexOption.IGNORE_CASE)
+    var unitSelectName: String? = null
+    var unitOptions: List<ParsedMatchingOption> = emptyList()
+    var unitSelected = ""
+
+    for (sm in genericSelectRe.findAll(html)) {
+        val selectName = sm.groupValues[1]
+        if (selectName in usedNames) continue
+        val innerOpts = sm.groupValues[2]
+        val opts = mutableListOf<ParsedMatchingOption>()
+        var sel = ""
+        for (om in optRe.findAll(innerOpts)) {
+            val ov = om.groupValues[1]
+            val attrs = om.groupValues[2]
+            val ol = om.groupValues[3].plainText.trim()
+            if (attrs.contains("selected", ignoreCase = true)) sel = ov
+            opts.add(ParsedMatchingOption(ov, ol.ifEmpty { "Choose\u2026" }))
+        }
+        if (selectName.endsWith("unit", ignoreCase = true)) {
+            unitSelectName = selectName
+            unitOptions = opts
+            unitSelected = sel.ifEmpty { opts.firstOrNull()?.value.orEmpty() }
+        } else if (opts.isNotEmpty() && Regex("""_p\d+$""").containsMatchIn(selectName)) {
+            gapSlots.add(ParsedMatchingRow(selectName, "Blank ${gapSlots.size + 1}", opts, sel.ifEmpty { "0" }))
+        }
+    }
+
+    // Parse Moodle drag-and-drop onto text (ddwtos) if no select gaps were found
+    if (gapSlots.isEmpty()) {
+        val placeRe = Regex("""<input[^>]*class="[^"]*placeinput[^"]*"[^>]*name="([^"]+)"[^>]*value="([^"]*)"[^>]*/?>""", RegexOption.IGNORE_CASE)
+        val dragRe = Regex("""<span[^>]*class="[^"]*draghome[^"]*choice(\d+)[^"]*"[^>]*>([\s\S]*?)</span>""", RegexOption.IGNORE_CASE)
+        val dragOpts = mutableListOf(ParsedMatchingOption("0", "Choose\u2026"))
+        for (dm in dragRe.findAll(html)) {
+            val idVal = dm.groupValues[1]
+            val label = dm.groupValues[2].plainText.trim()
+            if (label.isNotEmpty() && dragOpts.none { it.value == idVal }) {
+                dragOpts.add(ParsedMatchingOption(idVal, label))
+            }
+        }
+        if (dragOpts.size > 1) {
+            for (pm in placeRe.findAll(html)) {
+                gapSlots.add(ParsedMatchingRow(pm.groupValues[1], "Blank ${gapSlots.size + 1}", dragOpts, pm.groupValues[2].ifEmpty { "0" }))
+            }
+        }
+    }
+
+    // Extract text input / textarea if no choices, matching rows, or gap slots
     var textName: String? = null
     var textVal = ""
-    if (choices.isEmpty() && matchingRows.isEmpty()) {
+    if (choices.isEmpty() && matchingRows.isEmpty() && gapSlots.isEmpty()) {
         val tRe = Regex("""<input[^>]*type="text"[^>]*name="([^"]*answer)"[^>]*value="([^"]*)"[^>]*/?>""", RegexOption.IGNORE_CASE)
         val tm = tRe.find(html)
         if (tm != null) {
@@ -232,8 +298,12 @@ private fun parseQuizQuestionHtml(q: QuizQuestionRaw): ParsedQuestion {
         promptHtml = prompt,
         choices = choices,
         matchingRows = matchingRows,
+        gapSlots = gapSlots,
         textFieldName = textName,
-        textFieldValue = textVal
+        textFieldValue = textVal,
+        unitSelectName = unitSelectName,
+        unitOptions = unitOptions,
+        unitSelected = unitSelected
     )
 }
 
@@ -303,6 +373,11 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
     var reviewData by remember { mutableStateOf<QuizReviewResp?>(null) }
     var reviewLoading by remember { mutableStateOf(false) }
 
+    // Question navigator grid state
+    var showNavGrid by remember { mutableStateOf(false) }
+    var navQuestions by remember { mutableStateOf<List<QuizSummaryQuestion>>(emptyList()) }
+    var navLoading by remember { mutableStateOf(false) }
+
     fun preflightArgs(pw: String): Map<String, String> =
         if (pw.isNotBlank()) mapOf("preflightdata[0][name]" to "quizpassword", "preflightdata[0][value]" to pw)
         else emptyMap()
@@ -360,6 +435,12 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                 pq.matchingRows.forEach { mr ->
                     if (mr.name !in selectedMatching) selectedMatching[mr.name] = mr.selectedValue
                 }
+                pq.gapSlots.forEach { gs ->
+                    if (gs.name !in selectedMatching) selectedMatching[gs.name] = gs.selectedValue
+                }
+                pq.unitSelectName?.let { un ->
+                    if (un !in selectedMatching) selectedMatching[un] = pq.unitSelected
+                }
                 pq.textFieldName?.let { tn ->
                     if (tn !in textAnswers) textAnswers[tn] = pq.textFieldValue
                 }
@@ -410,6 +491,16 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                 pq.matchingRows.forEach { mr ->
                     selectedMatching[mr.name]?.let { v ->
                         if (v.isNotEmpty() && v != "0") data.add(mapOf("name" to mr.name, "value" to v))
+                    }
+                }
+                pq.gapSlots.forEach { gs ->
+                    selectedMatching[gs.name]?.let { v ->
+                        if (v.isNotEmpty() && v != "0") data.add(mapOf("name" to gs.name, "value" to v))
+                    }
+                }
+                pq.unitSelectName?.let { un ->
+                    selectedMatching[un]?.let { v ->
+                        if (v.isNotEmpty()) data.add(mapOf("name" to un, "value" to v))
                     }
                 }
                 pq.textFieldName?.let { tn ->
@@ -540,6 +631,31 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                     T(formatCountdown(left), timerColor, 12, FontWeight.Bold)
                                 }
                             }
+                            Row(
+                                Modifier.clip(CircleShape)
+                                    .background(Theme.surface2)
+                                    .border(1.dp, Theme.line, CircleShape)
+                                    .clickable {
+                                        showNavGrid = true
+                                        navLoading = true
+                                        scope.launch {
+                                            val resp = tryOrNull {
+                                                MoodleAPI.call<QuizSummaryResp>(
+                                                    "mod_quiz_get_attempt_summary",
+                                                    mapOf("attemptid" to attId) + preflightArgs(password)
+                                                )
+                                            }
+                                            navQuestions = resp?.questions.orEmpty()
+                                            navLoading = false
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Filled.GridView, null, tint = Theme.accent, modifier = Modifier.size(14.dp))
+                                T("Grid", Theme.accent, 12, FontWeight.SemiBold)
+                            }
                             if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Theme.accent)
                         }
 
@@ -620,14 +736,89 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                     }
                                 }
 
+                                pq.gapSlots.forEach { gs ->
+                                    var expanded by remember(gs.name) { mutableStateOf(false) }
+                                    val curVal = selectedMatching[gs.name] ?: gs.selectedValue
+                                    val curLabel = gs.options.firstOrNull { it.value == curVal }?.label ?: "Choose\u2026"
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        T(gs.prompt, Theme.muted, 12, FontWeight.SemiBold)
+                                        Box {
+                                            Row(
+                                                Modifier.fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(Theme.surface2)
+                                                    .border(1.dp, Theme.line, RoundedCornerShape(10.dp))
+                                                    .clickable { expanded = true }
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                T(curLabel, if (curVal == "0") Theme.muted else Theme.txt, 14, modifier = Modifier.weight(1f))
+                                                Icon(Icons.Filled.ExpandMore, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                                            }
+                                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                                gs.options.forEach { opt ->
+                                                    DropdownMenuItem(
+                                                        text = { T(opt.label, Theme.txt, 14) },
+                                                        onClick = {
+                                                            selectedMatching[gs.name] = opt.value
+                                                            expanded = false
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 pq.textFieldName?.let { tn ->
-                                    AppField(
-                                        value = textAnswers[tn] ?: "",
-                                        onChange = { textAnswers[tn] = it },
-                                        placeholder = "Type your answer...",
-                                        modifier = Modifier.fillMaxWidth(),
-                                        container = Theme.surface2
-                                    )
+                                    val unitName = pq.unitSelectName
+                                    if (unitName != null && pq.unitOptions.isNotEmpty()) {
+                                        var unitExpanded by remember(unitName) { mutableStateOf(false) }
+                                        val curUnit = selectedMatching[unitName] ?: pq.unitSelected
+                                        val curUnitLabel = pq.unitOptions.firstOrNull { it.value == curUnit }?.label ?: curUnit
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            AppField(
+                                                value = textAnswers[tn] ?: "",
+                                                onChange = { textAnswers[tn] = it },
+                                                placeholder = "Value",
+                                                modifier = Modifier.weight(1f),
+                                                container = Theme.surface2
+                                            )
+                                            Box {
+                                                Row(
+                                                    Modifier.clip(RoundedCornerShape(12.dp))
+                                                        .background(Theme.surface2)
+                                                        .border(1.dp, Theme.line, RoundedCornerShape(12.dp))
+                                                        .clickable { unitExpanded = true }
+                                                        .padding(horizontal = 12.dp, vertical = 15.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    T(curUnitLabel.ifEmpty { "Unit" }, Theme.txt, 14, FontWeight.SemiBold)
+                                                    Icon(Icons.Filled.ExpandMore, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
+                                                }
+                                                DropdownMenu(expanded = unitExpanded, onDismissRequest = { unitExpanded = false }) {
+                                                    pq.unitOptions.forEach { opt ->
+                                                        DropdownMenuItem(
+                                                            text = { T(opt.label, Theme.txt, 14) },
+                                                            onClick = {
+                                                                selectedMatching[unitName] = opt.value
+                                                                unitExpanded = false
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        AppField(
+                                            value = textAnswers[tn] ?: "",
+                                            onChange = { textAnswers[tn] = it },
+                                            placeholder = "Type your answer...",
+                                            modifier = Modifier.fillMaxWidth(),
+                                            container = Theme.surface2
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -921,6 +1112,68 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                 }
             }
         }
+    }
+
+    if (showNavGrid) {
+        val activeId = (mode as? QuizViewMode.Attempt)?.attemptId
+        AlertDialog(
+            onDismissRequest = { showNavGrid = false },
+            containerColor = Theme.surface2,
+            title = { T("Question navigator", Theme.txt, 17, FontWeight.SemiBold) },
+            text = {
+                if (navLoading) {
+                    Spinner()
+                } else if (navQuestions.isEmpty()) {
+                    T("No summary available for this attempt.", Theme.muted, 13)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        navQuestions.sortedBy { it.slot }.chunked(5).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { sq ->
+                                    val isCurrent = sq.page == currentPage
+                                    val answered = (sq.status ?: sq.state).orEmpty().let {
+                                        it.contains("saved", true) || it.contains("complete", true) || it.contains("answered", true)
+                                    }
+                                    val bg = when {
+                                        isCurrent -> Theme.accent
+                                        answered -> Tone.green.copy(alpha = 0.2f)
+                                        else -> Theme.surface
+                                    }
+                                    val border = when {
+                                        isCurrent -> Theme.accent
+                                        answered -> Tone.green.copy(alpha = 0.6f)
+                                        else -> Theme.line
+                                    }
+                                    Box(
+                                        Modifier.weight(1f).height(44.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(bg)
+                                            .border(1.dp, border, RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                showNavGrid = false
+                                                if (activeId != null && sq.page != currentPage) {
+                                                    scope.launch { loadAttemptPage(activeId, sq.page) }
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        T(
+                                            "${sq.slot}",
+                                            if (isCurrent) Theme.onAccent else if (answered) Tone.green else Theme.txt,
+                                            14, FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({ showNavGrid = false }) { Text("Close", color = Theme.accent, fontWeight = FontWeight.SemiBold) }
+            }
+        )
     }
 
     if (showPasswordDialog) {

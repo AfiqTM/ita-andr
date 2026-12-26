@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +23,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -94,13 +102,117 @@ fun DailyToolsRow(go: Go) {
     }
 }
 
-private fun toolIcon(tool: IMaluumTool): ImageVector = when (tool) {
-    IMaluumTool.TIMETABLE -> Icons.Outlined.CalendarMonth
-    IMaluumTool.CAMS -> Icons.Outlined.Assessment
-    IMaluumTool.FINAL_EXAM -> Icons.Outlined.FindInPage
-    IMaluumTool.RESULT -> Icons.Outlined.School
-    IMaluumTool.MAHALLAH -> Icons.Outlined.Apartment
-    IMaluumTool.FINANCE -> Icons.Outlined.AccountBalanceWallet
+/** Vector glyphs matching iOS SF Symbols 1:1 (calendar, list.bullet.rectangle.portrait, doc.text.magnifyingglass, graduationcap, building.2, creditcard) */
+@Composable
+private fun IMaluumToolGlyph(tool: IMaluumTool, tint: Color, size: Dp = 22.dp) {
+    Canvas(Modifier.size(size)) {
+        val u = this.size.width / 24f
+        val st = Stroke(width = 1.65f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (tool) {
+            IMaluumTool.TIMETABLE -> {
+                drawRoundRect(tint, Offset(3f * u, 5f * u), Size(18f * u, 16f * u), CornerRadius(3f * u), style = st)
+                drawLine(tint, Offset(3f * u, 10f * u), Offset(21f * u, 10f * u), 1.5f * u, StrokeCap.Round)
+                drawLine(tint, Offset(8f * u, 2.5f * u), Offset(8f * u, 6.2f * u), 1.65f * u, StrokeCap.Round)
+                drawLine(tint, Offset(16f * u, 2.5f * u), Offset(16f * u, 6.2f * u), 1.65f * u, StrokeCap.Round)
+                for (ry in listOf(13.8f, 17.5f)) {
+                    for (cx in listOf(8f, 12f, 16f)) {
+                        drawCircle(tint, 1f * u, Offset(cx * u, ry * u))
+                    }
+                }
+            }
+            IMaluumTool.CAMS -> {
+                drawRoundRect(tint, Offset(5f * u, 3f * u), Size(14f * u, 18f * u), CornerRadius(2.6f * u), style = st)
+                for (y in listOf(8f, 12f, 16f)) {
+                    drawCircle(tint, 0.9f * u, Offset(8.6f * u, y * u))
+                    drawLine(tint, Offset(11.3f * u, y * u), Offset(15.6f * u, y * u), 1.5f * u, StrokeCap.Round)
+                }
+            }
+            IMaluumTool.FINAL_EXAM -> {
+                drawRoundRect(tint, Offset(4.5f * u, 2.8f * u), Size(12.5f * u, 17.5f * u), CornerRadius(2.2f * u), style = st)
+                drawLine(tint, Offset(7.5f * u, 7.6f * u), Offset(14f * u, 7.6f * u), 1.45f * u, StrokeCap.Round)
+                drawLine(tint, Offset(7.5f * u, 11.4f * u), Offset(12.5f * u, 11.4f * u), 1.45f * u, StrokeCap.Round)
+                drawCircle(tint, 3.2f * u, Offset(15.8f * u, 16.5f * u), style = st)
+                drawLine(tint, Offset(18.1f * u, 18.8f * u), Offset(20.6f * u, 21.3f * u), 1.7f * u, StrokeCap.Round)
+            }
+            IMaluumTool.RESULT -> {
+                val cap = Path().apply {
+                    moveTo(2.5f * u, 9.8f * u)
+                    lineTo(12f * u, 5f * u)
+                    lineTo(21.5f * u, 9.8f * u)
+                    lineTo(12f * u, 14.6f * u)
+                    close()
+                }
+                drawPath(cap, tint, style = st)
+                val band = Path().apply {
+                    moveTo(6.5f * u, 12.2f * u)
+                    lineTo(6.5f * u, 16.8f * u)
+                    quadraticBezierTo(12f * u, 20.2f * u, 17.5f * u, 16.8f * u)
+                    lineTo(17.5f * u, 12.2f * u)
+                }
+                drawPath(band, tint, style = st)
+                drawLine(tint, Offset(21.2f * u, 10f * u), Offset(21.2f * u, 15.8f * u), 1.5f * u, StrokeCap.Round)
+            }
+            IMaluumTool.MAHALLAH -> {
+                drawRoundRect(tint, Offset(3f * u, 4f * u), Size(10f * u, 17f * u), CornerRadius(1.5f * u), style = st)
+                drawRoundRect(tint, Offset(13f * u, 9.5f * u), Size(8f * u, 11.5f * u), CornerRadius(1.5f * u), style = st)
+                for (y in listOf(8f, 12f, 16f)) {
+                    drawLine(tint, Offset(6f * u, y * u), Offset(10f * u, y * u), 1.4f * u, StrokeCap.Round)
+                }
+                drawLine(tint, Offset(15.6f * u, 13.5f * u), Offset(18.4f * u, 13.5f * u), 1.4f * u, StrokeCap.Round)
+                drawLine(tint, Offset(15.6f * u, 17f * u), Offset(18.4f * u, 17f * u), 1.4f * u, StrokeCap.Round)
+            }
+            IMaluumTool.FINANCE -> {
+                drawRoundRect(tint, Offset(2.8f * u, 5.5f * u), Size(18.4f * u, 13f * u), CornerRadius(2.6f * u), style = st)
+                drawLine(tint, Offset(2.8f * u, 9.8f * u), Offset(21.2f * u, 9.8f * u), 1.6f * u, StrokeCap.Butt)
+                drawLine(tint, Offset(6.2f * u, 14.5f * u), Offset(10.5f * u, 14.5f * u), 1.6f * u, StrokeCap.Round)
+            }
+        }
+    }
+}
+
+/** Vector glyphs matching iOS SF Symbols 1:1 on Noticeboard filter pills & cards */
+@Composable
+private fun DailyKindGlyph(kind: DailyKind, tint: Color, size: Dp = 14.dp) {
+    Canvas(Modifier.size(size)) {
+        val u = this.size.width / 24f
+        val st = Stroke(width = 1.9f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (kind) {
+            DailyKind.CANCELLED -> {
+                drawCircle(tint, 9.2f * u, Offset(12f * u, 12f * u), style = st)
+                drawLine(tint, Offset(8.5f * u, 8.5f * u), Offset(15.5f * u, 15.5f * u), 1.9f * u, StrokeCap.Round)
+                drawLine(tint, Offset(15.5f * u, 8.5f * u), Offset(8.5f * u, 15.5f * u), 1.9f * u, StrokeCap.Round)
+            }
+            DailyKind.ONLINE -> {
+                drawRoundRect(tint, Offset(2.5f * u, 6.5f * u), Size(13f * u, 11f * u), CornerRadius(2.4f * u), style = st)
+                val lens = Path().apply {
+                    moveTo(15.8f * u, 10f * u)
+                    lineTo(21.2f * u, 6.8f * u)
+                    lineTo(21.2f * u, 17.2f * u)
+                    lineTo(15.8f * u, 14f * u)
+                    close()
+                }
+                drawPath(lens, tint, style = st)
+            }
+            DailyKind.VENUE -> {
+                drawCircle(tint, 3.6f * u, Offset(12f * u, 7.2f * u), style = st)
+                drawLine(tint, Offset(12f * u, 11f * u), Offset(12f * u, 21f * u), 2f * u, StrokeCap.Round)
+                drawCircle(tint, 1.2f * u, Offset(12f * u, 21f * u))
+            }
+            DailyKind.RESCHEDULED -> {
+                drawRoundRect(tint, Offset(3f * u, 5f * u), Size(15.5f * u, 14f * u), CornerRadius(2.4f * u), style = st)
+                drawLine(tint, Offset(3f * u, 9.6f * u), Offset(18.5f * u, 9.6f * u), 1.6f * u, StrokeCap.Round)
+                drawCircle(tint, 4.8f * u, Offset(17.5f * u, 17.5f * u), style = st)
+                drawLine(tint, Offset(17.5f * u, 15f * u), Offset(17.5f * u, 17.5f * u), 1.5f * u, StrokeCap.Round)
+                drawLine(tint, Offset(17.5f * u, 17.5f * u), Offset(19.4f * u, 18.6f * u), 1.5f * u, StrokeCap.Round)
+            }
+            DailyKind.NOTE -> {
+                drawRoundRect(tint, Offset(4f * u, 3f * u), Size(16f * u, 18f * u), CornerRadius(2.6f * u), style = st)
+                drawLine(tint, Offset(8f * u, 8.5f * u), Offset(16f * u, 8.5f * u), 1.7f * u, StrokeCap.Round)
+                drawLine(tint, Offset(8f * u, 12.5f * u), Offset(16f * u, 12.5f * u), 1.7f * u, StrokeCap.Round)
+                drawLine(tint, Offset(8f * u, 16.5f * u), Offset(12.5f * u, 16.5f * u), 1.7f * u, StrokeCap.Round)
+            }
+        }
+    }
 }
 
 private fun toolSubtitle(tool: IMaluumTool): String = when (tool) {
@@ -123,7 +235,7 @@ private fun IMaluumToolTile(tool: IMaluumTool, width: Dp, onClick: () -> Unit) {
             .padding(11.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Icon(toolIcon(tool), null, tint = Theme.accent, modifier = Modifier.size(22.dp))
+        IMaluumToolGlyph(tool, Theme.accent, 22.dp)
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             T(tool.title, Theme.txt, 13, FontWeight.SemiBold, maxLines = 1)
             T(toolSubtitle(tool), Theme.muted, 11, maxLines = 1)
@@ -265,7 +377,7 @@ fun NoticeboardScreen(go: Go) {
             ) {
                 FilterPill("All", null, kindFilter == null) { kindFilter = null }
                 DailyKind.values().forEach { k ->
-                    FilterPill(k.title, kindIcon(k), kindFilter == k) {
+                    FilterPill(k.title, k, kindFilter == k) {
                         kindFilter = if (kindFilter == k) null else k
                     }
                 }
@@ -365,7 +477,7 @@ fun NoticeboardScreen(go: Go) {
 }
 
 @Composable
-private fun FilterPill(title: String, icon: ImageVector?, on: Boolean, onClick: () -> Unit) {
+private fun FilterPill(title: String, kind: DailyKind?, on: Boolean, onClick: () -> Unit) {
     val bg by animateColorAsState(if (on) Theme.accent else Theme.surface2, spring(dampingRatio = 0.86f, stiffness = 420f), label = "pillBg")
     val fg by animateColorAsState(if (on) Theme.onAccent else Theme.txt, spring(dampingRatio = 0.86f, stiffness = 420f), label = "pillFg")
     Row(
@@ -378,7 +490,7 @@ private fun FilterPill(title: String, icon: ImageVector?, on: Boolean, onClick: 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(14.dp))
+        if (kind != null) DailyKindGlyph(kind, fg, 14.dp)
         T(title, fg, 13, FontWeight.SemiBold, maxLines = 1)
     }
 }
@@ -398,7 +510,7 @@ private fun DailyEntryRow(entry: DailyEntry, showLine: Boolean, onClick: () -> U
             Modifier.size(34.dp).clip(CircleShape).background(entry.kind.color.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(kindIcon(entry.kind), null, tint = entry.kind.color, modifier = Modifier.size(18.dp))
+            DailyKindGlyph(entry.kind, entry.kind.color, 18.dp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
