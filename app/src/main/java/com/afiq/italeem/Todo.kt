@@ -325,7 +325,7 @@ private fun TodoCalendarScreenContent(
                         )
                     }
                     if (selectedDayItems.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().glowCard(radius = 14).padding(15.dp)) {
+                        Box(Modifier.fillMaxWidth().glowCard(radius = 14.dp).padding(15.dp)) {
                             T("Nothing due on ${todoDayHeaderText(selectedDate)}", Theme.muted, 14)
                         }
                     } else {
@@ -363,7 +363,7 @@ private fun TodoCalendarScreenContent(
         if (pending.isEmpty() && isViewingToday) {
             item {
                 Column(
-                    Modifier.fillMaxWidth().glowCard(radius = 14).padding(horizontal = 16.dp, vertical = 32.dp),
+                    Modifier.fillMaxWidth().glowCard(radius = 14.dp).padding(horizontal = 16.dp, vertical = 32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -450,7 +450,7 @@ private fun TodoCalendarCard(
     }
 
     Column(
-        Modifier.fillMaxWidth().glowCard(radius = 16).padding(16.dp),
+        Modifier.fillMaxWidth().glowCard(radius = 16.dp).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Header row
@@ -570,7 +570,7 @@ private fun TodoCardRow(item: TodoItem, showSubject: Boolean, onTap: () -> Unit,
     } else kind.title
 
     Row(
-        Modifier.fillMaxWidth().glowCard(radius = 14).clickable(onClick = onTap).padding(15.dp),
+        Modifier.fillMaxWidth().glowCard(radius = 14.dp).clickable(onClick = onTap).padding(15.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -682,7 +682,7 @@ fun TodoList(courseId: Int?, adding: Boolean = false, onAddClosed: () -> Unit = 
                 TodoCardRow(i, showSubject = courseId == null, onTap = { viewing = i }, onDone = { TodoStore.toggle(i) })
             } else {
                 Row(
-                    Modifier.fillMaxWidth().glowCard(radius = 14).clickable { viewing = i }.padding(15.dp),
+                    Modifier.fillMaxWidth().glowCard(radius = 14.dp).clickable { viewing = i }.padding(15.dp),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {

@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.afiq.italeem
 
 import androidx.compose.foundation.layout.*

@@ -495,7 +495,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                         // Primary action button (continue / start in-app)
                         if (online && preventReasons.isEmpty()) {
                             AccentButton(
-                                label = if (inProgress != null) "Continue attempt" else "Attempt quiz",
+                                text = if (inProgress != null) "Continue attempt" else "Attempt quiz",
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth()
                             ) {

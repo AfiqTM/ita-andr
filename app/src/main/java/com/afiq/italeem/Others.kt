@@ -128,7 +128,7 @@ fun OthersScreen(go: Go) {
 
 /** Small uppercase heading above a group of rows */
 @Composable
-private fun OtherSection(title: String) {
+internal fun OtherSection(title: String) {
     T(title.uppercase(), Theme.muted, 13, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp).offset(y = (-8).dp))
 }
 
