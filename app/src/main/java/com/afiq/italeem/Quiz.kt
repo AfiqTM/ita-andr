@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -40,13 +41,22 @@ private data class QuizAttemptDataResp(
 )
 
 @Serializable
+private data class QuizReviewResp(
+    val grade: String? = null,
+    val attempt: QuizAttempt? = null,
+    val questions: List<QuizQuestionRaw> = emptyList()
+)
+
+@Serializable
 private data class QuizQuestionRaw(
     val slot: Int = 0,
     val type: String? = null,
     val page: Int = 0,
     val html: String? = null,
     val sequencecheck: Int? = null,
-    val status: String? = null
+    val status: String? = null,
+    val mark: String? = null,
+    val maxmark: Double? = null
 )
 
 @Serializable
@@ -57,7 +67,8 @@ private data class QuizProcessResp(
 @Serializable
 private data class QuizAccessInfoResp(
     val canattempt: Boolean? = null,
-    val preventaccessreasons: List<String> = emptyList()
+    val preventaccessreasons: List<String> = emptyList(),
+    val accessrules: List<String> = emptyList()
 )
 
 private data class ParsedChoice(
@@ -68,12 +79,22 @@ private data class ParsedChoice(
     val checked: Boolean
 )
 
+private data class ParsedMatchingOption(val value: String, val label: String)
+
+private data class ParsedMatchingRow(
+    val name: String,
+    val prompt: String,
+    val options: List<ParsedMatchingOption>,
+    val selectedValue: String
+)
+
 private data class ParsedQuestion(
     val slot: Int,
     val sequenceCheckName: String?,
     val sequenceCheckValue: String?,
     val promptHtml: String,
     val choices: List<ParsedChoice>,
+    val matchingRows: List<ParsedMatchingRow>,
     val textFieldName: String?,
     val textFieldValue: String
 )
@@ -114,10 +135,35 @@ private fun parseQuizQuestionHtml(q: QuizQuestionRaw): ParsedQuestion {
         choices.add(ParsedChoice(name, value, label.ifEmpty { "Option ${choices.size + 1}" }, type == "checkbox", checked))
     }
 
-    // Extract text input / textarea if no choices
+    // Extract matching <select> rows
+    val matchingRows = mutableListOf<ParsedMatchingRow>()
+    val selectRe = Regex("""<tr[^>]*>([\s\S]*?<select[^>]*name="([^"]+)"[^>]*>([\s\S]*?)</select>[\s\S]*?)</tr>""", RegexOption.IGNORE_CASE)
+    val optRe = Regex("""<option[^>]*value="([^"]*)"([^>]*)>([\s\S]*?)</option>""", RegexOption.IGNORE_CASE)
+    val tdTextRe = Regex("""<td[^>]*class="[^"]*text[^"]*"[^>]*>([\s\S]*?)</td>""", RegexOption.IGNORE_CASE)
+    for (sm in selectRe.findAll(html)) {
+        val rowHtml = sm.groupValues[1]
+        val selectName = sm.groupValues[2]
+        val innerOpts = sm.groupValues[3]
+        val opts = mutableListOf<ParsedMatchingOption>()
+        var selected = "0"
+        for (om in optRe.findAll(innerOpts)) {
+            val ov = om.groupValues[1]
+            val attrs = om.groupValues[2]
+            val ol = om.groupValues[3].plainText.trim()
+            if (attrs.contains("selected", ignoreCase = true)) selected = ov
+            opts.add(ParsedMatchingOption(ov, ol.ifEmpty { "Choose\u2026" }))
+        }
+        val rowPrompt = tdTextRe.find(rowHtml)?.groupValues?.get(1)?.plainText?.trim()
+            ?: rowHtml.substringBefore("<select").plainText.trim()
+        if (opts.isNotEmpty()) {
+            matchingRows.add(ParsedMatchingRow(selectName, rowPrompt.ifEmpty { "Match item" }, opts, selected))
+        }
+    }
+
+    // Extract text input / textarea if no choices or matching rows
     var textName: String? = null
     var textVal = ""
-    if (choices.isEmpty()) {
+    if (choices.isEmpty() && matchingRows.isEmpty()) {
         val tRe = Regex("""<input[^>]*type="text"[^>]*name="([^"]*answer)"[^>]*value="([^"]*)"[^>]*/?>""", RegexOption.IGNORE_CASE)
         val tm = tRe.find(html)
         if (tm != null) {
@@ -139,6 +185,7 @@ private fun parseQuizQuestionHtml(q: QuizQuestionRaw): ParsedQuestion {
         sequenceCheckValue = seqVal ?: q.sequencecheck?.toString(),
         promptHtml = prompt,
         choices = choices,
+        matchingRows = matchingRows,
         textFieldName = textName,
         textFieldValue = textVal
     )
@@ -155,7 +202,21 @@ private fun stateText(s: String?) = when (s) {
 private fun mark(v: Double?): String =
     if (v == null) "-" else if (v == Math.floor(v)) v.toLong().toString() else "%.2f".format(v)
 
-// MARK: - Quiz Screen (Landing + Native In-App Answering)
+private fun formatCountdown(sec: Long): String {
+    val s = maxOf(0L, sec)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val r = s % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, r) else "%02d:%02d".format(m, r)
+}
+
+private sealed class QuizViewMode {
+    data object Landing : QuizViewMode()
+    data class Attempt(val attemptId: Int) : QuizViewMode()
+    data class Review(val attemptId: Int) : QuizViewMode()
+}
+
+// MARK: - Quiz Screen (Landing + Native In-App Answering + Timer + Preflight + Matching + Review)
 
 @Composable
 fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -> Unit, go: Go) {
@@ -163,21 +224,46 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
     val uid = app.site?.userid ?: 0
     val scope = rememberCoroutineScope()
 
-    var quiz by remember { mutableStateOf<Quiz?>(null) }
-    var attempts by remember { mutableStateOf<List<QuizAttempt>>(emptyList()) }
+    val cached = remember(cmid) { ActivityCache.quizSnapshot(cmid) }
+    var quiz by remember { mutableStateOf<Quiz?>(cached?.quiz ?: ActivityCache.warmedQuiz(cmid)) }
+    var attempts by remember { mutableStateOf<List<QuizAttempt>>(cached?.attempts ?: emptyList()) }
     var accessInfo by remember { mutableStateOf<QuizAccessInfoResp?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(cached == null) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    // View mode
+    var mode by remember { mutableStateOf<QuizViewMode>(QuizViewMode.Landing) }
+
     // Active in-app attempt state
-    var activeAttemptId by remember { mutableStateOf<Int?>(null) }
+    var activeAttemptStart by remember { mutableStateOf(0L) }
     var currentPage by remember { mutableIntStateOf(0) }
     var nextPage by remember { mutableStateOf<Int?>(null) }
     var questions by remember { mutableStateOf<List<ParsedQuestion>>(emptyList()) }
     val selectedRadios = remember { mutableStateMapOf<String, String>() }
     val selectedChecks = remember { mutableStateMapOf<String, Boolean>() }
+    val selectedMatching = remember { mutableStateMapOf<String, String>() }
     val textAnswers = remember { mutableStateMapOf<String, String>() }
     var busy by remember { mutableStateOf(false) }
+
+    // Password preflight
+    var password by remember { mutableStateOf("") }
+    var showPasswordDialog by remember { mutableStateOf(false) }
+    var pendingContinueAttempt by remember { mutableStateOf<QuizAttempt?>(null) }
+
+    // Countdown timer
+    var remainingSec by remember { mutableStateOf<Long?>(null) }
+
+    // Review state
+    var reviewData by remember { mutableStateOf<QuizReviewResp?>(null) }
+    var reviewLoading by remember { mutableStateOf(false) }
+
+    fun preflightArgs(pw: String): Map<String, String> =
+        if (pw.isNotBlank()) mapOf("preflightdata[0][name]" to "quizpassword", "preflightdata[0][value]" to pw)
+        else emptyMap()
+
+    val requiresPassword = remember(accessInfo) {
+        accessInfo?.accessrules?.any { it.contains("password", ignoreCase = true) } == true
+    }
 
     suspend fun load() {
         try {
@@ -192,6 +278,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                     ).attempts
                 }
                 if (a != null) attempts = a
+                ActivityCache.storeQuiz(cmid, z, attempts)
                 accessInfo = tryOrNullSaved {
                     MoodleAPI.call<QuizAccessInfoResp>("mod_quiz_get_quiz_access_information", mapOf("quizid" to z.id))
                 }
@@ -205,13 +292,13 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
         loading = false
     }
 
-    suspend fun loadAttemptPage(attemptId: Int, page: Int) {
+    suspend fun loadAttemptPage(attemptId: Int, page: Int, pw: String = password) {
         busy = true; error = null
         try {
-            val resp = MoodleAPI.call<QuizAttemptDataResp>(
-                "mod_quiz_get_attempt_data",
-                mapOf("attemptid" to attemptId, "page" to page)
-            )
+            val args = mutableMapOf<String, Any?>("attemptid" to attemptId, "page" to page)
+            args.putAll(preflightArgs(pw))
+            val resp = MoodleAPI.call<QuizAttemptDataResp>("mod_quiz_get_attempt_data", args)
+            resp.attempt?.timestart?.let { if (it > 0) activeAttemptStart = it }
             currentPage = page
             nextPage = resp.nextpage?.takeIf { it >= 0 }
             val parsed = resp.questions.map { parseQuizQuestionHtml(it) }
@@ -224,11 +311,14 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                         selectedRadios[ch.name] = ch.value
                     }
                 }
+                pq.matchingRows.forEach { mr ->
+                    if (mr.name !in selectedMatching) selectedMatching[mr.name] = mr.selectedValue
+                }
                 pq.textFieldName?.let { tn ->
                     if (tn !in textAnswers) textAnswers[tn] = pq.textFieldValue
                 }
             }
-            activeAttemptId = attemptId
+            mode = QuizViewMode.Attempt(attemptId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -237,7 +327,23 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
         busy = false
     }
 
-    suspend fun saveCurrentPage(attemptId: Int, finish: Boolean) {
+    suspend fun openReview(attemptId: Int) {
+        mode = QuizViewMode.Review(attemptId)
+        reviewLoading = true; reviewData = null; error = null
+        try {
+            reviewData = MoodleAPI.call<QuizReviewResp>(
+                "mod_quiz_get_attempt_review",
+                mapOf("attemptid" to attemptId)
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "Couldn't load attempt review."
+        }
+        reviewLoading = false
+    }
+
+    suspend fun saveCurrentPage(attemptId: Int, finish: Boolean, pw: String = password) {
         busy = true; error = null
         try {
             val data = mutableListOf<Map<String, String>>()
@@ -248,12 +354,17 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                     }
                 }
                 pq.choices.forEach { ch ->
-                    if (ch.isCheckbox) {
-                        if (selectedChecks[ch.name] == true) data.add(mapOf("name" to ch.name, "value" to ch.value))
+                    if (ch.isCheckbox && selectedChecks[ch.name] == true) {
+                        data.add(mapOf("name" to ch.name, "value" to ch.value))
                     }
                 }
                 pq.choices.firstOrNull { !it.isCheckbox }?.let { r ->
                     selectedRadios[r.name]?.let { v -> data.add(mapOf("name" to r.name, "value" to v)) }
+                }
+                pq.matchingRows.forEach { mr ->
+                    selectedMatching[mr.name]?.let { v ->
+                        if (v.isNotEmpty() && v != "0") data.add(mapOf("name" to mr.name, "value" to v))
+                    }
                 }
                 pq.textFieldName?.let { tn ->
                     textAnswers[tn]?.let { tv -> data.add(mapOf("name" to tn, "value" to tv)) }
@@ -267,16 +378,19 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                 args["data[$idx][name]"] = pair["name"]
                 args["data[$idx][value]"] = pair["value"]
             }
+            args.putAll(preflightArgs(pw))
             MoodleAPI.call<QuizProcessResp>("mod_quiz_process_attempt", args)
             if (finish) {
-                activeAttemptId = null
-                selectedRadios.clear(); selectedChecks.clear(); textAnswers.clear()
+                selectedRadios.clear(); selectedChecks.clear(); selectedMatching.clear(); textAnswers.clear()
+                activeAttemptStart = 0L
+                remainingSec = null
                 load()
+                openReview(attemptId)
             } else {
                 val np = nextPage
-                if (np != null) loadAttemptPage(attemptId, np)
+                if (np != null) loadAttemptPage(attemptId, np, pw)
                 else {
-                    activeAttemptId = null
+                    mode = QuizViewMode.Landing
                     load()
                 }
             }
@@ -288,6 +402,51 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
         busy = false
     }
 
+    suspend fun startOrContinue(existing: QuizAttempt?, pw: String) {
+        val q = quiz ?: return
+        busy = true; error = null
+        try {
+            val targetId = existing?.id ?: run {
+                val args = mutableMapOf<String, Any?>("quizid" to q.id)
+                args.putAll(preflightArgs(pw))
+                val started = MoodleAPI.call<QuizStartAttemptResp>("mod_quiz_start_attempt", args)
+                started.attempt?.timestart?.let { if (it > 0) activeAttemptStart = it }
+                started.attempt?.id
+            }
+            if (targetId != null) {
+                existing?.timestart?.let { if (it > 0) activeAttemptStart = it }
+                loadAttemptPage(targetId, 0, pw)
+            } else {
+                error = "Couldn't start this quiz in-app. Use Open on website below."
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "Couldn't start quiz in-app. Try opening it on the website."
+        }
+        busy = false
+    }
+
+    // Live 1-second countdown timer when inside an attempt with a time limit
+    val timeLimitSec = quiz?.timelimit ?: 0L
+    LaunchedEffect(mode, timeLimitSec, activeAttemptStart) {
+        val attMode = mode as? QuizViewMode.Attempt
+        if (attMode == null || timeLimitSec <= 0L || activeAttemptStart <= 0L) {
+            remainingSec = null
+            return@LaunchedEffect
+        }
+        val deadline = activeAttemptStart + timeLimitSec
+        while (true) {
+            val left = deadline - (System.currentTimeMillis() / 1000)
+            remainingSec = maxOf(0L, left)
+            if (left <= 0L) {
+                saveCurrentPage(attMode.attemptId, finish = true)
+                break
+            }
+            delay(1000L)
+        }
+    }
+
     SavedFirstEffect(cmid) { load() }
 
     val inProgress = attempts.firstOrNull { it.state == "inprogress" }
@@ -296,250 +455,394 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
 
     DetailScaffold(
         title = name,
-        onBack = { if (activeAttemptId != null) activeAttemptId = null else onBack() }
+        onBack = {
+            if (mode !is QuizViewMode.Landing) {
+                mode = QuizViewMode.Landing
+                reviewData = null
+            } else onBack()
+        }
     ) { pad ->
         AnimatedContent(
-            targetState = activeAttemptId,
+            targetState = mode,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "quizAttemptToggle",
+            label = "quizModeToggle",
             modifier = Modifier.padding(pad).fillMaxSize()
-        ) { attId ->
-            if (attId != null) {
-                // Native in-app quiz answering view
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        T("Page ${currentPage + 1}", Theme.muted, 13, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Theme.accent)
+        ) { currentMode ->
+            when (currentMode) {
+                is QuizViewMode.Attempt -> {
+                    val attId = currentMode.attemptId
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            T("Page ${currentPage + 1}", Theme.muted, 13, FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            remainingSec?.let { left ->
+                                val timerColor = when {
+                                    left < 60 -> Tone.red
+                                    left < 300 -> Tone.amber
+                                    else -> Theme.accent
+                                }
+                                Row(
+                                    Modifier.clip(CircleShape)
+                                        .background(timerColor.copy(alpha = 0.16f))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Filled.Timer, null, tint = timerColor, modifier = Modifier.size(14.dp))
+                                    T(formatCountdown(left), timerColor, 12, FontWeight.Bold)
+                                }
+                            }
+                            if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Theme.accent)
+                        }
+
+                        error?.let {
+                            Box(Modifier.fillMaxWidth().glowCard().padding(12.dp)) {
+                                T(it, Tone.amber, 13)
+                            }
+                        }
+
+                        questions.forEachIndexed { idx, pq ->
+                            Column(
+                                Modifier.fillMaxWidth().glowCard().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                T("QUESTION ${pq.slot.takeIf { it > 0 } ?: (idx + 1)}", Theme.muted, 11, FontWeight.SemiBold)
+                                HT(pq.promptHtml, Theme.txt, 15)
+
+                                pq.choices.forEach { ch ->
+                                    val isOn = if (ch.isCheckbox) selectedChecks[ch.name] == true else selectedRadios[ch.name] == ch.value
+                                    Row(
+                                        Modifier.fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isOn) Theme.accent.copy(alpha = 0.14f) else Theme.surface2)
+                                            .border(1.dp, if (isOn) Theme.accent else Theme.line, RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                if (ch.isCheckbox) selectedChecks[ch.name] = !isOn
+                                                else selectedRadios[ch.name] = ch.value
+                                            }
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            if (ch.isCheckbox) {
+                                                if (isOn) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank
+                                            } else {
+                                                if (isOn) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked
+                                            },
+                                            null,
+                                            tint = if (isOn) Theme.accent else Theme.muted,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        T(ch.label, Theme.txt, 14, modifier = Modifier.weight(1f))
+                                    }
+                                }
+
+                                pq.matchingRows.forEach { mr ->
+                                    var expanded by remember(mr.name) { mutableStateOf(false) }
+                                    val curVal = selectedMatching[mr.name] ?: mr.selectedValue
+                                    val curLabel = mr.options.firstOrNull { it.value == curVal }?.label ?: "Choose\u2026"
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        T(mr.prompt, Theme.txt, 14, FontWeight.Medium)
+                                        Box {
+                                            Row(
+                                                Modifier.fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(Theme.surface2)
+                                                    .border(1.dp, Theme.line, RoundedCornerShape(10.dp))
+                                                    .clickable { expanded = true }
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                T(curLabel, if (curVal == "0") Theme.muted else Theme.txt, 14, modifier = Modifier.weight(1f))
+                                                Icon(Icons.Filled.ExpandMore, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                                            }
+                                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                                mr.options.forEach { opt ->
+                                                    DropdownMenuItem(
+                                                        text = { T(opt.label, Theme.txt, 14) },
+                                                        onClick = {
+                                                            selectedMatching[mr.name] = opt.value
+                                                            expanded = false
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                pq.textFieldName?.let { tn ->
+                                    AppField(
+                                        value = textAnswers[tn] ?: "",
+                                        onChange = { textAnswers[tn] = it },
+                                        placeholder = "Type your answer...",
+                                        modifier = Modifier.fillMaxWidth(),
+                                        container = Theme.surface2
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (nextPage != null) {
+                                AccentButton("Next page", enabled = !busy, modifier = Modifier.weight(1f)) {
+                                    scope.launch { saveCurrentPage(attId, finish = false) }
+                                }
+                            }
+                            QuietButton(
+                                if (nextPage != null) "Finish attempt" else "Submit quiz",
+                                color = Tone.green,
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                scope.launch { saveCurrentPage(attId, finish = true) }
+                            }
+                        }
+                        T(
+                            "Open on website instead", Theme.accent, 13,
+                            modifier = Modifier.clickable { go(WebRoute(url.ifEmpty { Site.URL }, name)) }.padding(vertical = 4.dp)
+                        )
                     }
-                    error?.let {
-                        Box(Modifier.fillMaxWidth().glowCard().padding(12.dp)) {
-                            T(it, Tone.amber, 13)
+                }
+
+                is QuizViewMode.Review -> {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        T("ATTEMPT REVIEW", Theme.muted, 11, FontWeight.SemiBold)
+                        error?.let {
+                            Box(Modifier.fillMaxWidth().glowCard().padding(14.dp)) {
+                                T(it, Tone.amber, 13)
+                            }
+                        }
+                        if (reviewLoading) {
+                            QuizSkeletonView()
+                        } else {
+                            val rev = reviewData
+                            if (rev != null) {
+                                Column(
+                                    Modifier.fillMaxWidth().glowCard().padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    T("Summary", Theme.txt, 16, FontWeight.SemiBold)
+                                    rev.grade?.takeIf { it.isNotBlank() }?.let {
+                                        T("Grade: ${it.plainText}", Theme.accent, 20, FontWeight.Bold)
+                                    }
+                                    rev.attempt?.timefinish?.takeIf { it > 0 }?.let {
+                                        T("Finished ${fmt(it)}", Theme.muted, 12)
+                                    }
+                                }
+                                rev.questions.forEachIndexed { idx, q ->
+                                    Column(
+                                        Modifier.fillMaxWidth().glowCard().padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            T(
+                                                "QUESTION ${q.slot.takeIf { it > 0 } ?: (idx + 1)}",
+                                                Theme.muted, 11, FontWeight.SemiBold, modifier = Modifier.weight(1f)
+                                            )
+                                            val st = q.status.orEmpty()
+                                            if (st.isNotBlank()) {
+                                                val color = when {
+                                                    st.contains("correct", ignoreCase = true) && !st.contains("incorrect", ignoreCase = true) -> Tone.green
+                                                    st.contains("incorrect", ignoreCase = true) -> Tone.red
+                                                    else -> Theme.muted
+                                                }
+                                                StatusPill(st, color)
+                                            }
+                                        }
+                                        if (!q.mark.isNullOrBlank()) {
+                                            T("Mark: ${q.mark}", Theme.accent, 12, FontWeight.SemiBold)
+                                        }
+                                        q.html?.let { raw ->
+                                            val qtextRe = Regex("""<div[^>]*class="[^"]*qtext[^"]*"[^>]*>([\s\S]*?)</div>""", RegexOption.IGNORE_CASE)
+                                            val snippet = qtextRe.find(raw)?.groupValues?.get(1) ?: raw
+                                            HT(snippet, Theme.txt, 14)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        QuietButton("Back to quiz", Theme.accent, modifier = Modifier.fillMaxWidth()) {
+                            mode = QuizViewMode.Landing
+                            reviewData = null
                         }
                     }
-                    questions.forEachIndexed { idx, pq ->
-                        Column(
-                            Modifier.fillMaxWidth().glowCard().padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            T("QUESTION ${pq.slot.takeIf { it > 0 } ?: (idx + 1)}", Theme.muted, 11, FontWeight.SemiBold)
-                            HT(pq.promptHtml, Theme.txt, 15)
-                            pq.choices.forEach { ch ->
-                                val isOn = if (ch.isCheckbox) selectedChecks[ch.name] == true else selectedRadios[ch.name] == ch.value
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isOn) Theme.accent.copy(alpha = 0.14f) else Theme.surface2)
-                                        .border(1.dp, if (isOn) Theme.accent else Theme.line, RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            if (ch.isCheckbox) selectedChecks[ch.name] = !isOn
-                                            else selectedRadios[ch.name] = ch.value
+                }
+
+                is QuizViewMode.Landing -> {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        val q = quiz
+                        error?.let {
+                            Row(
+                                Modifier.fillMaxWidth().glowCard().padding(14.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.Warning, null, tint = Tone.amber, modifier = Modifier.size(18.dp))
+                                T(it, Theme.txt, 13)
+                            }
+                        }
+
+                        if (q != null) {
+                            if (preventReasons.isNotEmpty()) {
+                                Column(
+                                    Modifier.fillMaxWidth().glowCard().padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    preventReasons.forEach { reason ->
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Icon(Icons.Filled.ErrorOutline, null, tint = Tone.amber, modifier = Modifier.size(18.dp))
+                                            T(reason, Tone.amber, 13, FontWeight.Medium)
                                         }
-                                        .padding(12.dp),
+                                    }
+                                }
+                            } else if (online && (inProgress != null || accessInfo?.canattempt != false)) {
+                                Row(
+                                    Modifier.fillMaxWidth().glowCard().padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(
-                                        if (ch.isCheckbox) {
-                                            if (isOn) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank
-                                        } else {
-                                            if (isOn) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked
-                                        },
-                                        null,
-                                        tint = if (isOn) Theme.accent else Theme.muted,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    T(ch.label, Theme.txt, 14, modifier = Modifier.weight(1f))
+                                    Icon(Icons.Filled.CheckCircleOutline, null, tint = Tone.green, modifier = Modifier.size(18.dp))
+                                    T("This quiz is open for attempts.", Theme.txt, 14, FontWeight.SemiBold)
                                 }
                             }
-                            pq.textFieldName?.let { tn ->
-                                AppField(
-                                    value = textAnswers[tn] ?: "",
-                                    onChange = { textAnswers[tn] = it },
-                                    placeholder = "Type your answer...",
-                                    modifier = Modifier.fillMaxWidth(),
-                                    container = Theme.surface2
-                                )
-                            }
-                        }
-                    }
 
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (nextPage != null) {
-                            AccentButton("Next page", enabled = !busy, modifier = Modifier.weight(1f)) {
-                                scope.launch { saveCurrentPage(attId, finish = false) }
+                            val rows = buildList {
+                                if ((q.timeopen ?: 0L) > 0) add("Opens" to fmt(q.timeopen))
+                                if ((q.timeclose ?: 0L) > 0) add("Closes" to fmt(q.timeclose))
+                                if ((q.timelimit ?: 0L) > 0) add("Time limit" to "${(q.timelimit ?: 0L) / 60} min")
+                                add("Attempts allowed" to if ((q.attempts ?: 0) > 0) q.attempts.toString() else "Unlimited")
+                                q.grade?.let { add("Maximum grade" to mark(it)) }
                             }
-                        }
-                        QuietButton(
-                            if (nextPage != null) "Finish attempt" else "Submit quiz",
-                            color = Tone.green,
-                            enabled = !busy,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            scope.launch { saveCurrentPage(attId, finish = true) }
-                        }
-                    }
-                    T(
-                        "Open on website instead", Theme.accent, 13,
-                        modifier = Modifier.clickable { go(WebRoute(url.ifEmpty { Site.URL }, name)) }.padding(vertical = 4.dp)
-                    )
-                }
-            } else {
-                // Redesigned Quiz landing view
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    val q = quiz
-                    error?.let {
-                        Row(
-                            Modifier.fillMaxWidth().glowCard().padding(14.dp),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Filled.Warning, null, tint = Tone.amber, modifier = Modifier.size(18.dp))
-                            T(it, Theme.txt, 13)
-                        }
-                    }
-
-                    if (q != null) {
-                        // Restrictions / open status banner
-                        if (preventReasons.isNotEmpty()) {
-                            Column(
-                                Modifier.fillMaxWidth().glowCard().padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                preventReasons.forEach { reason ->
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Icon(Icons.Filled.ErrorOutline, null, tint = Tone.amber, modifier = Modifier.size(18.dp))
-                                        T(reason, Tone.amber, 13, FontWeight.Medium)
-                                    }
-                                }
-                            }
-                        } else if (online && (inProgress != null || accessInfo?.canattempt != false)) {
-                            Row(
-                                Modifier.fillMaxWidth().glowCard().padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(Icons.Filled.CheckCircleOutline, null, tint = Tone.green, modifier = Modifier.size(18.dp))
-                                T("This quiz is open for attempts.", Theme.txt, 14, FontWeight.SemiBold)
-                            }
-                        }
-
-                        // Info card (no bottom divider on last row)
-                        val rows = buildList {
-                            if ((q.timeopen ?: 0L) > 0) add("Opens" to fmt(q.timeopen))
-                            if ((q.timeclose ?: 0L) > 0) add("Closes" to fmt(q.timeclose))
-                            if ((q.timelimit ?: 0L) > 0) add("Time limit" to "${(q.timelimit ?: 0L) / 60} min")
-                            add("Attempts allowed" to if ((q.attempts ?: 0) > 0) q.attempts.toString() else "Unlimited")
-                            q.grade?.let { add("Maximum grade" to mark(it)) }
-                        }
-                        Column(Modifier.fillMaxWidth().glowCard()) {
-                            rows.forEachIndexed { idx, (label, value) ->
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .then(if (idx < rows.lastIndex) Modifier.bottomLine() else Modifier)
-                                        .padding(14.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    T(label, Theme.muted, 14, modifier = Modifier.weight(1f))
-                                    T(value, Theme.txt, 14, FontWeight.SemiBold)
-                                }
-                            }
-                        }
-
-                        // Description
-                        q.intro?.takeIf { it.plainText.isNotEmpty() }?.let {
-                            Column(
-                                Modifier.fillMaxWidth().glowCard().padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                T("DESCRIPTION", Theme.muted, 11, FontWeight.SemiBold)
-                                HT(it, Theme.txt, 14)
-                            }
-                        }
-
-                        // Attempts card
-                        if (attempts.isNotEmpty()) {
                             Column(Modifier.fillMaxWidth().glowCard()) {
-                                T(
-                                    "YOUR ATTEMPTS", Theme.muted, 11, FontWeight.SemiBold,
-                                    modifier = Modifier.padding(start = 14.dp, top = 14.dp, bottom = 8.dp)
-                                )
-                                val sorted = attempts.sortedBy { it.attempt ?: 0 }
-                                sorted.forEachIndexed { idx, a ->
-                                    Column(
+                                rows.forEachIndexed { idx, (label, value) ->
+                                    Row(
                                         Modifier.fillMaxWidth()
-                                            .then(if (idx < sorted.lastIndex) Modifier.bottomLine() else Modifier)
+                                            .then(if (idx < rows.lastIndex) Modifier.bottomLine() else Modifier)
                                             .padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            T("Attempt ${a.attempt ?: ""}", Theme.txt, 15, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                            StatusPill(
-                                                stateText(a.state),
-                                                if (a.state == "finished") Tone.green else if (a.state == "inprogress") Tone.amber else Theme.muted
-                                            )
-                                        }
-                                        T("Started ${fmt(a.timestart)}", Theme.muted, 12)
-                                        if ((a.timefinish ?: 0L) > 0) T("Finished ${fmt(a.timefinish)}", Theme.muted, 12)
-                                        if (a.state == "finished" && a.sumgrades != null) T("Marks: ${mark(a.sumgrades)}", Theme.accent, 12, FontWeight.SemiBold)
+                                        T(label, Theme.muted, 14, modifier = Modifier.weight(1f))
+                                        T(value, Theme.txt, 14, FontWeight.SemiBold)
                                     }
                                 }
                             }
-                        }
 
-                        // Primary action button (continue / start in-app)
-                        if (online && preventReasons.isEmpty()) {
-                            AccentButton(
-                                text = if (inProgress != null) "Continue attempt" else "Attempt quiz",
-                                enabled = !busy,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                scope.launch {
-                                    busy = true; error = null
-                                    try {
-                                        val targetId = inProgress?.id ?: run {
-                                            val started = MoodleAPI.call<QuizStartAttemptResp>(
-                                                "mod_quiz_start_attempt",
-                                                mapOf("quizid" to q.id)
-                                            )
-                                            started.attempt?.id
-                                        }
-                                        if (targetId != null) {
-                                            loadAttemptPage(targetId, 0)
-                                        } else {
-                                            error = "Couldn't start this quiz in-app. Use Open on website below."
-                                        }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        error = e.message ?: "Couldn't start quiz in-app. Try opening it on the website."
-                                    }
-                                    busy = false
+                            q.intro?.takeIf { it.plainText.isNotEmpty() }?.let {
+                                Column(
+                                    Modifier.fillMaxWidth().glowCard().padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    T("DESCRIPTION", Theme.muted, 11, FontWeight.SemiBold)
+                                    HT(it, Theme.txt, 14)
                                 }
                             }
-                        }
-                    } else if (loading) {
-                        Spinner()
-                    } else if (error == null) {
-                        Box(Modifier.fillMaxWidth().glowCard().padding(16.dp)) {
-                            T("Quiz details aren't available yet.", Theme.muted, 14)
-                        }
-                    }
 
-                    T(
-                        "Open on website", Theme.accent, 15,
-                        modifier = Modifier.clickable { go(WebRoute(url.ifEmpty { Site.URL }, name)) }.padding(vertical = 4.dp)
-                    )
-                    if (!online) {
-                        T("Attempting or reviewing a quiz needs an internet connection.", Theme.muted, 12)
+                            if (attempts.isNotEmpty()) {
+                                Column(Modifier.fillMaxWidth().glowCard()) {
+                                    T(
+                                        "YOUR ATTEMPTS", Theme.muted, 11, FontWeight.SemiBold,
+                                        modifier = Modifier.padding(start = 14.dp, top = 14.dp, bottom = 8.dp)
+                                    )
+                                    val sorted = attempts.sortedBy { it.attempt ?: 0 }
+                                    sorted.forEachIndexed { idx, a ->
+                                        val canReview = a.state == "finished" && online
+                                        Column(
+                                            Modifier.fillMaxWidth()
+                                                .then(if (canReview) Modifier.clickable { scope.launch { openReview(a.id) } } else Modifier)
+                                                .then(if (idx < sorted.lastIndex) Modifier.bottomLine() else Modifier)
+                                                .padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                T("Attempt ${a.attempt ?: ""}", Theme.txt, 15, FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                                StatusPill(
+                                                    stateText(a.state),
+                                                    if (a.state == "finished") Tone.green else if (a.state == "inprogress") Tone.amber else Theme.muted
+                                                )
+                                            }
+                                            T("Started ${fmt(a.timestart)}", Theme.muted, 12)
+                                            if ((a.timefinish ?: 0L) > 0) T("Finished ${fmt(a.timefinish)}", Theme.muted, 12)
+                                            if (a.state == "finished" && a.sumgrades != null) T("Marks: ${mark(a.sumgrades)}", Theme.accent, 12, FontWeight.SemiBold)
+                                            if (canReview) T("Tap to review attempt", Theme.accent.copy(alpha = 0.85f), 11, FontWeight.Medium)
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (online && preventReasons.isEmpty()) {
+                                AccentButton(
+                                    text = if (inProgress != null) "Continue attempt" else "Attempt quiz",
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (requiresPassword) {
+                                        pendingContinueAttempt = inProgress
+                                        showPasswordDialog = true
+                                    } else {
+                                        scope.launch { startOrContinue(inProgress, "") }
+                                    }
+                                }
+                            }
+                        } else if (loading) {
+                            QuizSkeletonView()
+                        } else if (error == null) {
+                            Box(Modifier.fillMaxWidth().glowCard().padding(16.dp)) {
+                                T("Quiz details aren't available yet.", Theme.muted, 14)
+                            }
+                        }
+
+                        T(
+                            "Open on website", Theme.accent, 15,
+                            modifier = Modifier.clickable { go(WebRoute(url.ifEmpty { Site.URL }, name)) }.padding(vertical = 4.dp)
+                        )
+                        if (!online) {
+                            T("Attempting or reviewing a quiz needs an internet connection.", Theme.muted, 12)
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = { showPasswordDialog = false },
+            containerColor = Theme.surface2,
+            title = { T("Quiz password", Theme.txt, 17, FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    T("This quiz requires a password to start.", Theme.muted, 13)
+                    AppField(
+                        value = password,
+                        onChange = { password = it },
+                        placeholder = "Enter quiz password",
+                        modifier = Modifier.fillMaxWidth(),
+                        container = Theme.surface
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = password.isNotBlank(), onClick = {
+                    showPasswordDialog = false
+                    val existing = pendingContinueAttempt
+                    scope.launch { startOrContinue(existing, password) }
+                }) {
+                    Text("Continue", color = if (password.isNotBlank()) Theme.accent else Theme.muted, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton({ showPasswordDialog = false }) { Text("Cancel", color = Theme.muted) }
+            }
+        )
     }
 }

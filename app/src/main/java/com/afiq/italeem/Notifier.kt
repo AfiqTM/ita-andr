@@ -189,8 +189,27 @@ object Notifier {
         plain.edit().putInt("notif.lastId", maxOf(r.notifications.maxOfOrNull { it.id } ?: 0, last)).apply()
         if (!hadLast) return   // very first run: remember what exists, don't notify for old items
 
-        val fresh = r.notifications.filter { it.id > last && it.read != true }.sortedBy { it.id }
-        for (n in fresh.takeLast(5)) {
+        AppPreferences.loadIfNeeded()
+        val muted = AppPreferences.mutedCourses.map { it.lowercase() }.filter { it.isNotBlank() }
+        val groups = AlertsFilter.group(
+            r.notifications,
+            dedupe = AppPreferences.dedupeAlerts,
+            stack = AppPreferences.stackAlertThreads
+        )
+        // Only notify when the newest item in a group is fresh & unread, and no older item from the same
+        // duplicate/thread group was already seen (suppresses follow-up/duplicate pushes).
+        val freshGroups = groups.filter { g ->
+            g.primary.id > last &&
+                g.primary.read != true &&
+                g.extras.none { it.id <= last } &&
+                muted.none { m ->
+                    val hay = ((g.primary.subject ?: "") + " " + (g.primary.smallmessage ?: "")).lowercase()
+                    hay.contains(m)
+                }
+        }.sortedBy { it.primary.id }
+
+        for (g in freshGroups.takeLast(5)) {
+            val n = g.primary
             val text = ((n.subject ?: "") + " " + (n.smallmessage ?: "")).lowercase()
             val title = if (n.component == "mod_forum") {
                 if (text.contains("announcement") || text.contains("news")) "New announcement" else "New forum post"

@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -212,6 +214,7 @@ class AssignmentsModel {
                 out.addAll(part)
             }
             items = out
+            for (item in out) ActivityCache.storeAssign(item.a.cmid, item.a, item.status)
             Notifier.scheduleAssignments(out)
         } catch (e: CancellationException) {
             throw e
@@ -236,70 +239,87 @@ fun AssignmentsTabScreen(go: Go) {
     SavedFirstEffect(uid) { model.load(uid) }   // saved copy first, then live; also refreshes after coming back from an assignment
 
     val dayFmt = remember { DateFormat.getDateInstance(DateFormat.FULL) }
-    val groups = remember(model.items, model.filter, model.range) {
-        val out = mutableListOf<Pair<String, MutableList<AssignItem>>>()
-        for (i in model.list(model.filter)) {
-            val title = if (i.due == 0L) "No due date" else dayFmt.format(Date(i.due * 1000))
-            if (out.isNotEmpty() && out.last().first == title) out.last().second.add(i) else out.add(title to mutableListOf(i))
-        }
-        out
+    val filters = remember { AssignFilter.values().toList() }
+    val pagerState = rememberPagerState(initialPage = model.filter.ordinal.coerceIn(0, filters.lastIndex)) { filters.size }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(pagerState.currentPage) {
+        val f = filters[pagerState.currentPage]
+        if (model.filter != f) model.filter = f
     }
 
     Column(Modifier.fillMaxSize()) {
         TabTitle("Tasks")
-        Refreshable(onRefresh = { model.load(uid) }, modifier = Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                item {
-                    TextTabs(AssignFilter.values().toList(), model.filter, { it.label }, { model.filter = it }) { f ->
-                        val n = model.count(f)
-                        if ((f == AssignFilter.TODO || f == AssignFilter.OVERDUE) && n > 0)
-                            CountBadge(n, if (f == AssignFilter.OVERDUE) Tone.red else Theme.accent)
+        Column(
+            Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            TextTabs(filters, model.filter, { it.label }, { f ->
+                model.filter = f
+                scope.launch { pagerState.animateScrollToPage(f.ordinal) }
+            }) { f ->
+                val n = model.count(f)
+                if ((f == AssignFilter.TODO || f == AssignFilter.OVERDUE) && n > 0)
+                    CountBadge(n, if (f == AssignFilter.OVERDUE) Tone.red else Theme.accent)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("DUE WITHIN", Theme.muted, 12)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (r in AssignRange.values()) {
+                        val on = model.range == r
+                        T(r.title, if (on) Theme.onAccent else Theme.txt, 13, FontWeight.SemiBold,
+                            Modifier.clip(CircleShape).background(if (on) Theme.accent else Theme.surface2)
+                                .clickable { model.chooseRange(r) }.padding(horizontal = 12.dp, vertical = 6.dp), maxLines = 1)
                     }
                 }
-                // Chooses how far ahead to look; drives the To do list and the number on the tab icon
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        T("DUE WITHIN", Theme.muted, 12)
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (r in AssignRange.values()) {
-                                val on = model.range == r
-                                T(r.title, if (on) Theme.onAccent else Theme.txt, 13, FontWeight.SemiBold,
-                                    Modifier.clip(CircleShape).background(if (on) Theme.accent else Theme.surface2)
-                                        .clickable { model.chooseRange(r) }.padding(horizontal = 12.dp, vertical = 6.dp), maxLines = 1)
-                            }
-                        }
-                    }
+            }
+            model.error?.let { e -> T(e, Theme.muted, 13) }
+        }
+        HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+            val f = filters[page]
+            val groups = remember(model.items, f, model.range) {
+                val out = mutableListOf<Pair<String, MutableList<AssignItem>>>()
+                for (i in model.list(f)) {
+                    val title = if (i.due == 0L) "No due date" else dayFmt.format(Date(i.due * 1000))
+                    if (out.isNotEmpty() && out.last().first == title) out.last().second.add(i) else out.add(title to mutableListOf(i))
                 }
-                model.error?.let { e -> item { T(e, Theme.muted, 13) } }
-
-                itemsIndexed(groups, key = { _, g -> g.first }) { _, g ->
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        T(g.first, Theme.muted, 13, FontWeight.SemiBold)
-                        Column(Modifier.fillMaxWidth().glowCard()) {
-                            g.second.forEachIndexed { idx, i ->
-                                Row(
-                                    Modifier.fillMaxWidth().clickable {
-                                        go(AssignmentRoute(i.courseId, i.a.cmid, i.a.name,
-                                            "${Site.URL}/mod/assign/view.php?id=${i.a.cmid}"))
-                                    }.then(if (idx < g.second.lastIndex) Modifier.bottomLine() else Modifier).padding(14.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        T(i.a.name, Theme.txt, 15, FontWeight.Medium)
-                                        T(i.courseName, Theme.muted, 12)
-                                        if (i.due > 0) T("Due " + fmt(i.due), Theme.accent, 12)
+                out
+            }
+            Refreshable(onRefresh = { model.load(uid) }, modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    itemsIndexed(groups, key = { _, g -> "$f-${g.first}" }) { _, g ->
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            T(g.first, Theme.muted, 13, FontWeight.SemiBold)
+                            Column(Modifier.fillMaxWidth().glowCard()) {
+                                g.second.forEachIndexed { idx, i ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable {
+                                            go(AssignmentRoute(i.courseId, i.a.cmid, i.a.name,
+                                                "${Site.URL}/mod/assign/view.php?id=${i.a.cmid}"))
+                                        }.then(if (idx < g.second.lastIndex) Modifier.bottomLine() else Modifier).padding(14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            T(i.a.name, Theme.txt, 15, FontWeight.Medium)
+                                            T(i.courseName, Theme.muted, 12)
+                                            if (i.due > 0) T("Due " + fmt(i.due), Theme.accent, 12)
+                                        }
+                                        PillWithMarkMenu(i, now, uid) { m -> model.setMark(uid, i.id, m) }
                                     }
-                                    PillWithMarkMenu(i, now, uid) { m -> model.setMark(uid, i.id, m) }
                                 }
                             }
                         }
                     }
-                }
 
-                if (model.loading) item { Spinner() }
-                else if (groups.isEmpty() && model.error == null) item {
-                    T(if (model.filter == AssignFilter.TODO) "Nothing due in the next ${model.range.title}." else "Nothing here.", Theme.muted)
+                    if (model.loading) item { AssignmentSkeletonView() }
+                    else if (groups.isEmpty() && model.error == null) item {
+                        T(if (f == AssignFilter.TODO) "Nothing due in the next ${model.range.title}." else "Nothing here.", Theme.muted)
+                    }
                 }
             }
         }
@@ -358,9 +378,10 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var assign by remember { mutableStateOf<Assign?>(null) }
-    var status by remember { mutableStateOf<StatusResp?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    val cached = remember(cmid) { ActivityCache.assignSnapshot(cmid) }
+    var assign by remember { mutableStateOf<Assign?>(cached?.assign ?: ActivityCache.warmedAssign(cmid)) }
+    var status by remember { mutableStateOf<StatusResp?>(cached?.status) }
+    var loading by remember { mutableStateOf(cached == null) }
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf("") }
@@ -389,6 +410,7 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
     suspend fun loadStatus(a: Assign) {
         val s = tryOrNullSaved { MoodleAPI.call<StatusResp>("mod_assign_get_submission_status", mapOf("assignid" to a.id, "userid" to uid)) }
         status = s
+        ActivityCache.storeAssign(cmid, a, s)
         if (!textLoaded) {
             savedText(s)?.let { text = it.plainText }
             textLoaded = true
@@ -655,7 +677,8 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
             }
             T("Open on website", Theme.accent, 15,
                 modifier = Modifier.clickable { go(WebRoute(url.ifEmpty { Site.URL }, name)) }.padding(vertical = 4.dp))
-            if (loading) Spinner()
+            if (loading && a == null) AssignmentSkeletonView()
+            else if (loading) Spinner()
         }
     }
 
