@@ -32,7 +32,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             // Signed with the debug key so the release APK installs directly (sideloading).
             signingConfig = if (sharedKey.exists()) signingConfigs.getByName("shared") else signingConfigs.getByName("debug")
         }

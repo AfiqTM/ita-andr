@@ -15,9 +15,6 @@ import kotlinx.coroutines.launch
 
 val LocalApp = staticCompositionLocalOf<AppState> { error("AppState not provided") }
 
-private val ALLOWED_NAMES = listOf("Najad Ahmed", "Muhammad Afiq", "Rasheed Hudha Fathima")
-private const val NOT_ALLOWED = "Your name is not allowed to use the app"
-
 class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
     var loggedIn by mutableStateOf(MoodleAPI.token.isNotEmpty())
         private set
@@ -38,24 +35,25 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
         if (loggedIn) viewModelScope.launch { refreshSite() }
     }
 
-    /** Only Moodle accounts whose full name contains one of these names (any case) may use the app. */
-    private fun isAllowed(info: SiteInfo): Boolean {
-        fun norm(t: String) = t.trim().replace(Regex("\\s+"), " ").lowercase()
-        val name = norm(info.fullname)
-        return ALLOWED_NAMES.any { name.contains(norm(it)) }
-    }
-
     suspend fun signIn(s: Session) {
+        if (!ServerGate.verifySignature(ctxApp)) {
+            throw APIError("This app copy has been modified and cannot sign in.")
+        }
         MoodleAPI.token = s.token
         MoodleAPI.privateToken = s.privateToken
         try {
             val info = MoodleAPI.siteInfo()
-            if (!isAllowed(info)) throw APIError(NOT_ALLOWED)
+            when (val gate = ServerGate.verify(s.token)) {
+                is ServerGate.Result.Allowed -> Unit
+                is ServerGate.Result.Denied -> throw APIError(gate.message)
+                is ServerGate.Result.Unreachable -> throw APIError(gate.message)
+            }
             Prefs.saveSite(info)
             site = info
         } catch (e: Exception) {
             MoodleAPI.token = ""
             MoodleAPI.privateToken = null
+            ServerGate.clearToken()
             throw e
         }
         Prefs.saveSession(s)
@@ -65,16 +63,30 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
     }
 
     suspend fun refreshSite() {
+        if (!ServerGate.verifySignature(ctxApp)) {
+            signOut()
+            loginError = "This app copy has been modified."
+            return
+        }
         try {
             val info = MoodleAPI.siteInfo()
-            if (!isAllowed(info)) { signOut(); loginError = NOT_ALLOWED; return }
             Prefs.saveSite(info)
             site = info
         } catch (e: CancellationException) {
             throw e
         } catch (e: APIError) {
-            if (e.isAuth) signOut()
+            if (e.isAuth) { signOut(); return }
         } catch (e: Exception) { /* offline: keep cached session */ }
+
+        // Background allowlist re-check: ONLY sign out on explicit 403 Denied.
+        // Network errors / server downtime keep the user logged in.
+        when (val gate = ServerGate.verify(MoodleAPI.token)) {
+            is ServerGate.Result.Denied -> {
+                signOut()
+                loginError = gate.message
+            }
+            else -> Unit
+        }
     }
 
     /** moodlemobile://token=... coming back from the browser sign-in */
@@ -115,6 +127,7 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
         androidx.work.WorkManager.getInstance(ctxApp).cancelUniqueWork(OfflineFileStore.WORK)
         Prefs.deleteSession()
         Prefs.deleteSite()
+        ServerGate.clearToken()
         MoodleAPI.token = ""
         MoodleAPI.privateToken = null
         SiteBrowser.wipeSession()

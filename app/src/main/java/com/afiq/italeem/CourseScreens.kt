@@ -173,13 +173,33 @@ private fun CourseContent(courseId: Int, title: String, go: Go, onScroll: (Float
 @Composable
 private fun SectionCard(courseId: Int, s: CourseSection, go: Go) {
     var open by remember { mutableStateOf(true) }
+    val rotation by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f),
+        label = "sectionChevron"
+    )
     Column(Modifier.fillMaxWidth().glowCard()) {
         Row(Modifier.fillMaxWidth().background(Theme.titleBar).clickable { open = !open }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             T(s.name.ifEmpty { "General" }, Theme.txt, if (ThemeStore.theme == AppTheme.RED_DEAD) 20 else 16, FontWeight.SemiBold, Modifier.weight(1f), heading = true)
-            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = Theme.accent)
+            Icon(
+                Icons.Filled.ExpandMore, null, tint = Theme.accent,
+                modifier = Modifier.graphicsLayer { rotationZ = rotation }
+            )
         }
-        if (open) s.modules.filter { it.uservisible != false }.forEach { ModuleRow(courseId, it, go) }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = open,
+            enter = androidx.compose.animation.expandVertically(
+                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f)
+            ) + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.shrinkVertically(
+                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f)
+            ) + androidx.compose.animation.fadeOut()
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                s.modules.filter { it.uservisible != false }.forEach { ModuleRow(courseId, it, go) }
+            }
+        }
     }
 }
 

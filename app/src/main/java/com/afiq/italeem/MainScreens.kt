@@ -195,9 +195,11 @@ fun CoursesScreen(go: Go) {
             }
             if (searchFocused && suggestions.isNotEmpty()) item {
                 Column(Modifier.fillMaxWidth().glowCard()) {
-                    for (c in suggestions) {
+                    for ((idx, c) in suggestions.withIndex()) {
                         Row(
-                            Modifier.fillMaxWidth().clickable { openFromSearch(c) }.bottomLine().padding(12.dp),
+                            Modifier.fillMaxWidth().clickable { openFromSearch(c) }
+                                .then(if (idx < suggestions.lastIndex) Modifier.bottomLine() else Modifier)
+                                .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Icon(Icons.Filled.Book, null, tint = Theme.accent, modifier = Modifier.size(16.dp))

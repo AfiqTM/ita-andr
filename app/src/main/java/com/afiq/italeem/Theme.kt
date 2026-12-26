@@ -432,14 +432,18 @@ fun fmt(ts: Long?, time: Boolean = true): String {
 
 /** Card background in the style of the chosen theme: glow (Dark), soft shadow (Light), outlined glow (Terminal),
  *  hard offset block (Retro), red banner strip (Red Dead). */
-fun Modifier.glowCard(radius: Dp = 14.dp): Modifier {
+fun Modifier.glowCard(radius: Dp = 14.dp, compact: Boolean = false): Modifier {
     val p = ThemeStore.theme.palette
     val shape = RoundedCornerShape(radius)
     val g = c(p.glow)
     val line = c(p.line)
     var m: Modifier = this
     when (p.card) {
-        CardStyle.GLOW -> m = m.shadow(18.dp, shape, ambientColor = g, spotColor = g).shadow(6.dp, shape, ambientColor = g, spotColor = g)
+        CardStyle.GLOW -> m = if (compact) {
+            m.shadow(10.dp, shape, ambientColor = g, spotColor = g).shadow(4.dp, shape, ambientColor = g, spotColor = g)
+        } else {
+            m.shadow(18.dp, shape, ambientColor = g, spotColor = g).shadow(6.dp, shape, ambientColor = g, spotColor = g)
+        }
         CardStyle.SOFT -> m = m.shadow(6.dp, shape, ambientColor = Color(0x44000000), spotColor = Color(0x44000000))
         CardStyle.TERMINAL -> m = m.shadow(14.dp, shape, ambientColor = g, spotColor = g)
         CardStyle.PIXEL -> m = m.drawBehind {
@@ -719,16 +723,17 @@ fun ScreenTitle(title: String, modifier: Modifier = Modifier) {
         AppTheme.TERMINAL -> Text(s, color = col, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
             style = LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Theme.accent.copy(alpha = 0.6f), blurRadius = with(d) { 5.dp.toPx() })),
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
-        else -> Text(s, color = col, fontFamily = SfTextFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+        else -> Text(s, color = col, fontFamily = SfDisplayFamily, fontWeight = FontWeight.Bold, fontSize = 19.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
     }
 }
 
-/** Pushed screen with a dark top bar and back arrow. */
+/** Pushed screen with a dark top bar, left-aligned 19sp bold title (matching iOS appHeader), optional subtitle, and back arrow. */
 @Composable
 fun DetailScaffold(
     title: String,
     onBack: () -> Unit,
+    subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
@@ -736,14 +741,30 @@ fun DetailScaffold(
     Scaffold(
         containerColor = Theme.bg,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { ScreenTitle(title) },
+            TopAppBar(
+                title = {
+                    if (!subtitle.isNullOrEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            ScreenTitle(title)
+                            Text(
+                                subtitle,
+                                color = Theme.muted,
+                                fontFamily = SfTextFamily,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        ScreenTitle(title)
+                    }
+                },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Theme.txt) }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Theme.accent) }
                 },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Theme.bg, titleContentColor = Theme.txt, actionIconContentColor = Theme.txt
+                    containerColor = Theme.bg, titleContentColor = Theme.txt, actionIconContentColor = Theme.accent
                 )
             )
         },

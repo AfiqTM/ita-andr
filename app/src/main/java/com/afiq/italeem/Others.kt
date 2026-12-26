@@ -69,8 +69,8 @@ fun OthersScreen(go: Go) {
     val pending = TodoStore.visible().count { it.completedAt == null }
 
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), Alignment.Center) { ScreenTitle("Others") }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 28.dp, end = 24.dp, bottom = 16.dp + LocalTabBarInset.current),
+        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), Alignment.CenterStart) { ScreenTitle("Others") }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current),
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
             OtherSection("Account")
             Column(Modifier.fillMaxWidth().glowCard()) {
