@@ -34,8 +34,10 @@ import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
@@ -63,6 +65,7 @@ private fun hex(v: Long) = Color(0xFF000000L or v)
 @Composable
 fun OthersScreen(go: Go) {
     val app = LocalApp.current
+    LaunchedEffect(Unit) { IMaluumStore.loadIfNeeded() }
     var offline by remember { mutableStateOf(OfflineCache.enabled) }
     var size by remember { mutableStateOf("") }
     LaunchedEffect(offline) { size = if (offline) withContext(Dispatchers.IO) { OfflineCache.sizeText() } else "" }
@@ -82,6 +85,8 @@ fun OthersScreen(go: Go) {
             OtherSection("Academic Tools")
             Column(Modifier.fillMaxWidth().glowCard()) {
                 OtherRow({ OtherIcon(Icons.Outlined.Checklist) }, "To-Do List", if (pending == 0) "Nothing to do" else "$pending to do", badge = pending) { go(TodoRoute) }
+                OtherRow({ OtherIcon(Icons.Outlined.CalendarMonth) }, "Class Timetable",
+                    IMaluumStore.defaultSchedule?.current?.label ?: "From your iMa'luum account") { go(IMaluumTimetableRoute) }
                 OtherRow({ FxGlyph() }, "Final Exam Calculator", "Marks needed in the final exam") { go(CalcRoute) }
                 OtherRow({ DriveGlyph() }, "My Drive", DriveAuth.email ?: "Browse your Google Drive") { go(DriveRoute) }
                 OtherRow({ OtherIcon(Icons.Outlined.CheckCircle) }, "Auto Attendance", AutoAttendanceSummary.subtitle()) { go(AutoAttendanceRoute) }
@@ -91,6 +96,8 @@ fun OthersScreen(go: Go) {
 
             OtherSection("App Preferences")
             Column(Modifier.fillMaxWidth().glowCard()) {
+                OtherRow({ OtherIcon(Icons.Outlined.Link) }, "Link iMa'luum Account",
+                    if (IMaluumStore.isLinked) "Linked · ${IMaluumStore.linkedMatric}" else "Timetable, CAMs, Final Exam, Result, MyMahallah & Finance") { go(IMaluumLinkRoute) }
                 OtherRow({ OtherIcon(Icons.Outlined.Palette) }, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
                 OtherRow({ OtherIcon(Icons.Outlined.CloudDownload) }, "Offline support",
                     if (!offline) "Off \u00B7 nothing is saved"

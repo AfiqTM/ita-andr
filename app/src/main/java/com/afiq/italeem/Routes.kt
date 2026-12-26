@@ -36,3 +36,10 @@ typealias Go = (Any) -> Unit
 @Serializable data class GroupRoute(val courseId: Int, val groupId: Int, val name: String)
 /** An alert (usually an announcement) shown from its own text, inside the app */
 @Serializable data class AlertRoute(val title: String, val body: String, val time: Long, val url: String)
+@Serializable object IMaluumLinkRoute
+@Serializable object IMaluumTimetableRoute
+@Serializable object IMaluumCAMRoute
+@Serializable object IMaluumFinalExamRoute
+@Serializable object IMaluumResultRoute
+@Serializable object IMaluumMahallahRoute
+@Serializable object IMaluumFinanceRoute

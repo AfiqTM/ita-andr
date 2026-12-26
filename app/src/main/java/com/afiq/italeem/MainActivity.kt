@@ -206,6 +206,13 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
             is GroupRoute -> nav.navigate(r)
             is QuizRoute -> nav.navigate(r)
             is AlertRoute -> nav.navigate(r)
+            is IMaluumLinkRoute -> nav.navigate(r)
+            is IMaluumTimetableRoute -> nav.navigate(r)
+            is IMaluumCAMRoute -> nav.navigate(r)
+            is IMaluumFinalExamRoute -> nav.navigate(r)
+            is IMaluumResultRoute -> nav.navigate(r)
+            is IMaluumMahallahRoute -> nav.navigate(r)
+            is IMaluumFinanceRoute -> nav.navigate(r)
             else -> Unit
         }
     }
@@ -303,6 +310,13 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         composable<QuizRoute> { e -> val r = e.toRoute<QuizRoute>(); QuizScreen(r.courseId, r.cmid, r.name, r.url, back, go) }
         composable<AlertRoute> { e -> val r = e.toRoute<AlertRoute>(); AlertDetailScreen(r.title, r.body, r.time, r.url, back, go) }
         composable<ChatOpenRoute> { e -> val r = e.toRoute<ChatOpenRoute>(); ChatOpenScreen(r.userid, r.name, r.imageUrl, back) }
+        composable<IMaluumLinkRoute> { IMaluumLinkScreen(back) }
+        composable<IMaluumTimetableRoute> { IMaluumTimetableScreen(back, go) }
+        composable<IMaluumCAMRoute> { IMaluumCAMScreen(back) }
+        composable<IMaluumFinalExamRoute> { IMaluumFinalExamScreen(back) }
+        composable<IMaluumResultRoute> { IMaluumResultScreen(back) }
+        composable<IMaluumMahallahRoute> { IMaluumMahallahScreen(back) }
+        composable<IMaluumFinanceRoute> { IMaluumFinanceScreen(back) }
     }
     }
 }
@@ -319,6 +333,7 @@ private fun MainTabs(go: Go) {
     var tab by rememberSaveable { mutableStateOf(Tab.COURSES) }
     val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val inset = 78.dp + navBottom   // 6 + 56 (tab) + 6 (bar) + 10 (gap) + system navigation bar
+    val coursesPager = androidx.compose.foundation.pager.rememberPagerState(initialPage = 1, pageCount = { 2 })
     // The pages fill the whole screen and scroll BEHIND the floating bar (like on iOS), instead of stopping above a black strip.
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
@@ -328,7 +343,12 @@ private fun MainTabs(go: Go) {
                     // a short cross-fade between tabs, like the iOS tab bar
                     androidx.compose.animation.Crossfade(tab, animationSpec = androidx.compose.animation.core.tween(160), label = "tab") { t ->
                         when (t) {
-                            Tab.COURSES -> CoursesScreen(go)   // Red Dead: titles in Rocks, running text in Zilla (like iOS)
+                            Tab.COURSES -> androidx.compose.foundation.pager.HorizontalPager(
+                                state = coursesPager,
+                                modifier = Modifier.fillMaxSize()
+                            ) { page ->
+                                if (page == 0) NoticeboardScreen(go) else CoursesScreen(go)
+                            }
                             Tab.ASSIGNMENTS -> AssignmentsTabScreen(go)
                             Tab.ALERTS -> AlertsScreen(go)
                             Tab.WEBSITE -> SiteBrowserScreen(app.browser)
@@ -339,7 +359,14 @@ private fun MainTabs(go: Go) {
             }
             OfflineBanner(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
         }
-        Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
+        val barAlpha = if (tab == Tab.COURSES) {
+            (coursesPager.currentPage + coursesPager.currentPageOffsetFraction).coerceIn(0f, 1f)
+        } else 1f
+        Box(
+            Modifier
+                .align(androidx.compose.ui.Alignment.BottomCenter)
+                .graphicsLayer { alpha = barAlpha }
+        ) {
             RdrFontScope(RdrFont.ROCKS) {
                 FloatingTabBar(
                     selected = tab,
