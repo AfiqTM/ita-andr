@@ -1,7 +1,7 @@
 workflows:
   android-release:
     name: Build Android APK (Release + R8)
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     max_build_duration: 30
     triggering:
       events: [] # manual only so pushes don't burn free minutes automatically
@@ -10,9 +10,11 @@ workflows:
     scripts:
       - name: Prepare Android SDK
         script: |
-          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
-          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          echo "sdk.dir=$SDK" > local.properties
+          command -v gradle > /dev/null || brew install gradle
       - name: Build release APK
         script: |
           gradle :app:assembleRelease --no-daemon --stacktrace
