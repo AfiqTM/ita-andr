@@ -136,6 +136,7 @@ object Theme {
     val surface2: Color get() = c(p.surface2)
     val titleBar: Color get() = c(p.titleBar)
     val line: Color get() = c(p.line)
+    val softLine: Color get() = if (ThemeStore.theme.isNotebook) Color(0xFFDADADA) else c(p.line)
     val txt: Color get() = c(p.txt)
     val muted: Color get() = c(p.muted)
     val accent: Color get() = c(p.accent)
@@ -528,11 +529,11 @@ fun tornBandPath(w: Float, h: Float): androidx.compose.ui.graphics.Path {
     return p
 }
 
-fun Modifier.bottomLine(color: Color = Theme.line): Modifier = drawBehind {
+fun Modifier.bottomLine(color: Color = Theme.softLine): Modifier = drawBehind {
     drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
 }
 
-fun Modifier.topLine(color: Color = Theme.line): Modifier = drawBehind {
+fun Modifier.topLine(color: Color = Theme.softLine): Modifier = drawBehind {
     drawLine(color, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
 }
 

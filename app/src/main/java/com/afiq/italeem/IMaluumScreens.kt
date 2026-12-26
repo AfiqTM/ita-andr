@@ -576,7 +576,7 @@ private fun TimetableWeekGrid(data: TimetableData, nowMillis: Long, onSelect: (T
     val weekReset = data.isWeekWaterReset(nowMillis)
     val days = data.days
     val byDay = remember(data) { data.classes.groupBy { it.day }.mapValues { (_, list) -> list.sortedBy { it.startMin } } }
-    val tan = Color(0xFFD2B48C)
+    val tan = Theme.accent
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

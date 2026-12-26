@@ -129,8 +129,9 @@ fun CourseGroupsTab(courseId: Int, modules: List<Module>, go: Go) {
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Column(Modifier.fillMaxWidth().glowCard()) {
-                modules.forEach { m ->
-                    Row(Modifier.fillMaxWidth().clickable { go(GroupRoute(courseId, m.id, m.name)) }.bottomLine().padding(14.dp),
+                modules.forEachIndexed { idx, m ->
+                    Row(Modifier.fillMaxWidth().clickable { go(GroupRoute(courseId, m.id, m.name)) }
+                        .then(if (idx < modules.lastIndex) Modifier.bottomLine() else Modifier).padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(Icons.Filled.Groups, null, tint = Theme.accent, modifier = Modifier.width(24.dp))
                         T(m.name, Theme.txt, modifier = Modifier.weight(1f))

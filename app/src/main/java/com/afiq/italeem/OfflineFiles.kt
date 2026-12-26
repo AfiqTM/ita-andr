@@ -507,8 +507,8 @@ fun OfflineFilesSection(offlineOn: Boolean) {
 
 @Composable
 fun SwitchRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String,
-                      checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                      checked: Boolean, showLine: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().then(if (showLine) Modifier.bottomLine() else Modifier).padding(14.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Icon(icon, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {

@@ -32,8 +32,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -512,6 +515,32 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                     onMark = { m -> app.assignments.setMark(uid, a.id, m) }
                 )
 
+                a.intro?.takeIf { it.plainText.isNotEmpty() }?.let {
+                    HT(it, Theme.txt, modifier = Modifier.fillMaxWidth().assignCard().padding(16.dp))
+                }
+                // lecturer's attached files (matches iOS: tan full filename, no leading doc icon)
+                val intro = (a.introattachments ?: emptyList()).filter { it.fileurl != null }
+                if (intro.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().assignCard().padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            T("ATTACHMENTS", Theme.muted, 11, FontWeight.SemiBold)
+                            intro.forEach { f ->
+                                Column(
+                                    Modifier.fillMaxWidth().clickable {
+                                        f.fileurl?.let { go(FileRoute(MoodleAPI.fileURL(it), f.filename ?: "File")) }
+                                    },
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    T(f.filename ?: "File", Theme.accent, 16, maxLines = 2)
+                                    f.timemodified?.takeIf { it > 0 }?.let { T(fmt(it), Theme.muted, 12) }
+                                }
+                            }
+                        }
+                        ShareButton("Share files") { showShare = true }
+                    }
+                }
+
                 // Feedback card (Grade, Graded on, Graded by, Feedback comments, Feedback files)
                 val fb = status?.feedback
                 val gradedDate = fb?.gradeddate?.takeIf { it > 0 } ?: fb?.grade?.timemodified?.takeIf { it > 0 }
@@ -542,12 +571,12 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                             }
                         }
                         if (feedbackComments.isNotEmpty()) {
-                            if (metaRows.isNotEmpty()) HorizontalDivider(color = Theme.line, thickness = 1.dp, modifier = Modifier.padding(vertical = 12.dp))
+                            if (metaRows.isNotEmpty()) HorizontalDivider(color = Theme.softLine, thickness = 1.dp, modifier = Modifier.padding(vertical = 12.dp))
                             T("FEEDBACK COMMENTS", Theme.muted, 11, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
                             T(feedbackComments, Theme.txt, 14, FontWeight.SemiBold)
                         }
                         if (feedbackFiles.isNotEmpty()) {
-                            if (metaRows.isNotEmpty() || feedbackComments.isNotEmpty()) HorizontalDivider(color = Theme.line, thickness = 1.dp, modifier = Modifier.padding(vertical = 12.dp))
+                            if (metaRows.isNotEmpty() || feedbackComments.isNotEmpty()) HorizontalDivider(color = Theme.softLine, thickness = 1.dp, modifier = Modifier.padding(vertical = 12.dp))
                             T("FEEDBACK FILES", Theme.muted, 11, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 feedbackFiles.forEach { f ->
@@ -568,32 +597,6 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                                 }
                             }
                         }
-                    }
-                }
-
-                a.intro?.takeIf { it.plainText.isNotEmpty() }?.let {
-                    HT(it, Theme.txt, modifier = Modifier.fillMaxWidth().assignCard().padding(16.dp))
-                }
-                // lecturer's attached files (clean 16sp rows without extension tags)
-                val intro = (a.introattachments ?: emptyList()).filter { it.fileurl != null }
-                if (intro.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().assignCard().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            T("ATTACHMENTS", Theme.muted, 11, FontWeight.SemiBold)
-                            intro.forEach { f ->
-                                Row(Modifier.fillMaxWidth().clickable {
-                                    f.fileurl?.let { go(FileRoute(MoodleAPI.fileURL(it), f.filename ?: "File")) }
-                                }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Icon(Icons.Filled.Description, null, tint = Theme.accent, modifier = Modifier.size(20.dp))
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        T((f.filename ?: "File").substringBeforeLast('.', f.filename ?: "File"), Theme.txt, 16, FontWeight.Medium, maxLines = 2)
-                                        f.timemodified?.takeIf { it > 0 }?.let { T(fmt(it), Theme.muted, 12) }
-                                    }
-                                }
-                            }
-                        }
-                        ShareButton("Share files") { showShare = true }
                     }
                 }
 
@@ -881,23 +884,31 @@ private fun AssignProgressCard(
             }
         }
 
-        // Bottom summary line
-        val summary = when {
+        // Bottom summary line (matches iOS: muted prefix/suffix, accented duration only)
+        val summaryParts = when {
             isSubmitted && submittedTime != null && submittedTime > 0 && dueTs > 0 -> {
                 val diff = dueTs - submittedTime
                 val dur = assignFormatDuration(kotlin.math.abs(diff))
-                if (diff >= 0) "Handed in $dur before the deadline." to Theme.accent else "Handed in $dur late." to Tone.red
+                if (diff >= 0) Triple("Handed in ", dur, " before the deadline.") to Theme.accent
+                else Triple("Handed in ", dur, " late.") to Tone.red
             }
             !isSubmitted && dueTs > 0 -> {
                 val diff = dueTs - nowTs
                 val dur = assignFormatDuration(kotlin.math.abs(diff))
-                if (diff >= 0) "Due in $dur." to Theme.accent else "Overdue by $dur." to Tone.red
+                if (diff >= 0) Triple("Due in ", dur, ".") to Theme.accent
+                else Triple("Overdue by ", dur, ".") to Tone.red
             }
             else -> null
         }
-        if (summary != null) {
-            HorizontalDivider(thickness = 1.dp, color = Theme.line)
-            T(summary.first, summary.second, 12, FontWeight.SemiBold)
+        if (summaryParts != null) {
+            val (parts, durColor) = summaryParts
+            val richSummary = buildAnnotatedString {
+                withStyle(SpanStyle(color = Theme.muted)) { append(parts.first) }
+                withStyle(SpanStyle(color = durColor, fontWeight = FontWeight.SemiBold)) { append(parts.second) }
+                withStyle(SpanStyle(color = Theme.muted)) { append(parts.third) }
+            }
+            HorizontalDivider(thickness = 1.dp, color = Theme.softLine)
+            T("", Theme.muted, 12, rich = richSummary)
         }
     }
 }

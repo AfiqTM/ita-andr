@@ -35,12 +35,21 @@ import java.util.concurrent.TimeUnit
 
 // MARK: - Noticeboard Models
 
-enum class DailyKind(val raw: String, val title: String, val color: Color) {
-    CANCELLED("cancelled", "Cancelled", Color(0xFFEB6161)),
-    ONLINE("online", "Online", Color(0xFF5CA8F5)),
-    VENUE("venue", "New venue", Color(0xFFF5A84D)),
-    RESCHEDULED("rescheduled", "Rescheduled", Color(0xFFB894F5)),
-    NOTE("note", "Notice", Color(0xFFD2B48C));
+enum class DailyKind(val raw: String, val title: String) {
+    CANCELLED("cancelled", "Cancelled"),
+    ONLINE("online", "Online"),
+    VENUE("venue", "New venue"),
+    RESCHEDULED("rescheduled", "Rescheduled"),
+    NOTE("note", "Notice");
+
+    val color: Color
+        get() = when (this) {
+            CANCELLED -> Tone.red
+            ONLINE -> Tone.blue
+            VENUE -> Tone.amber
+            RESCHEDULED -> Color(0xFFB894F5)
+            NOTE -> Theme.accent
+        }
 
     companion object {
         fun from(raw: String?): DailyKind? = values().firstOrNull { it.raw.equals(raw, ignoreCase = true) }

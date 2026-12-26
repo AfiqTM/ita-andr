@@ -179,9 +179,8 @@ fun ChatListScreen(onBack: () -> Unit, go: Go) {
         Refreshable(onRefresh = { load() }, modifier = Modifier.padding(pad).fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize()) {
                 item {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Chip("All", !onlyUnread) { onlyUnread = false }
-                        Chip("Unread", onlyUnread) { onlyUnread = true }
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        TextTabs(listOf(false, true), onlyUnread, { if (it) "Unread" else "All" }, { onlyUnread = it })
                     }
                 }
                 error?.let { e -> item { T(e, Theme.muted, 13, modifier = Modifier.padding(16.dp)) } }
@@ -189,13 +188,14 @@ fun ChatListScreen(onBack: () -> Unit, go: Go) {
                 else if (shown.isEmpty() && error == null) item {
                     T(if (onlyUnread) "No unread messages." else "No messages yet.", Theme.muted, modifier = Modifier.padding(top = 40.dp, start = 16.dp))
                 }
-                itemsIndexed(shown, key = { _, c -> c.id }) { _, c ->
+                itemsIndexed(shown, key = { _, c -> c.id }) { idx, c ->
                     val last = c.messages?.lastOrNull()
                     val preview = (last?.text ?: "").plainText.replace("\n", " ")
                     val mine = last?.useridfrom == uid
                     Row(
                         Modifier.fillMaxWidth().clickable { go(ChatThreadRoute(c.id, 0, c.title, c.type ?: 1)) }
-                            .bottomLine().padding(horizontal = 16.dp, vertical = 12.dp),
+                            .then(if (idx < shown.lastIndex) Modifier.bottomLine() else Modifier)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         ChatAvatar(c.title, c.avatarURL)

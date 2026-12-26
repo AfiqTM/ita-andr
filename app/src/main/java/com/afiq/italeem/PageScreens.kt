@@ -216,14 +216,14 @@ fun PageScreen(courseId: Int, cmid: Int, name: String, onBack: () -> Unit, go: G
             if (attachments.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().glowCard(12.dp)) {
                     T("Attachments", Theme.muted, 12, FontWeight.Medium, Modifier.padding(14.dp))
-                    attachments.forEach { c ->
+                    attachments.forEachIndexed { idx, c ->
                         var menu by remember { mutableStateOf(false) }
                         Box {
                             Row(
                                 Modifier.fillMaxWidth().combinedClickable(
                                     onLongClick = { menu = true },
                                     onClick = { go(FileRoute(MoodleAPI.fileURL(c.fileurl!!), c.filename ?: "File")) }
-                                ).bottomLine().padding(14.dp),
+                                ).then(if (idx < attachments.lastIndex) Modifier.bottomLine() else Modifier).padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {

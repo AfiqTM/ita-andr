@@ -286,11 +286,13 @@ fun FolderScreen(courseId: Int, cmid: Int, title: String, onBack: () -> Unit, go
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             error?.let { T(it, Theme.muted, 13) }
             Column(Modifier.fillMaxWidth().glowCard()) {
-                files.filter { it.fileurl != null }.forEach { c ->
+                val validFiles = files.filter { it.fileurl != null }
+                validFiles.forEachIndexed { idx, c ->
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menu = true },
                             onClick = { go(FileRoute(MoodleAPI.fileURL(c.fileurl!!), c.filename ?: "File")) })
+                            .then(if (idx < validFiles.lastIndex) Modifier.bottomLine() else Modifier)
                             .padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(Icons.Filled.Description, null, tint = Theme.accent)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -447,8 +449,8 @@ private fun Grades(courseId: Int) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Column(Modifier.fillMaxWidth().glowCard()) {
             error?.let { T(it, Theme.muted, 13, modifier = Modifier.padding(16.dp)) }
-            items.forEach { g ->
-                Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), verticalAlignment = Alignment.Top) {
+            items.forEachIndexed { idx, g ->
+                Row(Modifier.fillMaxWidth().then(if (idx < items.lastIndex) Modifier.bottomLine() else Modifier).padding(14.dp), verticalAlignment = Alignment.Top) {
                     T(g.itemname ?: "Course total", Theme.txt, modifier = Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         T(g.gradeformatted ?: "-", Theme.accent, 15, FontWeight.SemiBold)
@@ -484,9 +486,9 @@ private fun Participants(courseId: Int, go: Go) {
         error?.let { e -> item { T(e, Theme.muted, 13) } }
         item {
             Column(Modifier.fillMaxWidth().glowCard()) {
-                shown.forEach { p ->
+                shown.forEachIndexed { idx, p ->
                     Row(Modifier.fillMaxWidth().clickable { go(UserProfileRoute(p.id, courseId, p.fullname, p.profileimageurlsmall)) }
-                        .bottomLine().padding(12.dp),
+                        .then(if (idx < shown.lastIndex) Modifier.bottomLine() else Modifier).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         AsyncImage(p.profileimageurlsmall?.let { MoodleAPI.fileURL(it) }, null,
                             Modifier.size(34.dp).clip(CircleShape).background(Theme.surface2), contentScale = ContentScale.Crop)

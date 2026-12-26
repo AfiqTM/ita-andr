@@ -513,12 +513,12 @@ fun openDriveRef(go: Go, r: DriveRef) {
 }
 
 @Composable
-fun DriveRow(ref: DriveRef, go: Go, subtitle: String? = null, onRemove: (() -> Unit)? = null) {
+fun DriveRow(ref: DriveRef, go: Go, subtitle: String? = null, onRemove: (() -> Unit)? = null, showLine: Boolean = true) {
     var menu by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val pinned = DriveLibrary.isPinned(ref)
 
-    Row(Modifier.fillMaxWidth().bottomLine().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(if (showLine) Modifier.bottomLine() else Modifier).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).combinedClickable(onLongClick = { menu = true }, onClick = { openDriveRef(go, ref) }).padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -642,7 +642,7 @@ private fun DrivePinned(go: Go) {
             T("Pinned", Theme.muted, 12, FontWeight.SemiBold)
         }
         Column(Modifier.fillMaxWidth().glowCard()) {
-            for (p in pins) DriveRow(p, go, if (p.isFolder) "Folder" else null)
+            pins.forEachIndexed { idx, p -> DriveRow(p, go, if (p.isFolder) "Folder" else null, showLine = idx < pins.lastIndex) }
         }
     }
 }
@@ -652,7 +652,7 @@ private fun DriveResults(model: DriveFolderModel, q: String, clean: String, go: 
     model.error?.let { T(it, Theme.muted, 13) }
     if (model.items.isNotEmpty()) {
         Column(Modifier.fillMaxWidth().glowCard()) {
-            for (it in model.items) key(it.id) { DriveRow(it.ref, go, it.subtitle) }
+            model.items.forEachIndexed { idx, it -> key(it.id) { DriveRow(it.ref, go, it.subtitle, showLine = model.hasMore || idx < model.items.lastIndex) } }
             if (model.hasMore) {
                 Spinner()
                 LaunchedEffect(model.items.size) { model.load(q, more = true) }
@@ -683,7 +683,7 @@ fun DriveFolderScreen(folder: DriveRef, onBack: () -> Unit, go: Go) {
                         model.error?.let { T(it, Theme.muted, 13) }
                         if (model.items.isNotEmpty()) {
                             Column(Modifier.fillMaxWidth().glowCard()) {
-                                for (it in model.items) key(it.id) { DriveRow(it.ref, go, it.subtitle) }
+                                model.items.forEachIndexed { idx, it -> key(it.id) { DriveRow(it.ref, go, it.subtitle, showLine = model.hasMore || idx < model.items.lastIndex) } }
                                 if (model.hasMore) {
                                     Spinner()
                                     LaunchedEffect(model.items.size) { model.load(q, more = true) }
@@ -762,9 +762,10 @@ fun DriveFileScreen(ref: DriveRef, onBack: () -> Unit) {
 fun CourseDriveTab(courseId: Int, go: Go) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Column(Modifier.fillMaxWidth().glowCard()) {
-            for (r in DriveLibrary.files(courseId)) key(r.id) {
-                DriveRow(r, go, if (r.isFolder) "Folder" else null, onRemove = { DriveLibrary.toggle(r, courseId) })
-            }
+            val savedFiles = DriveLibrary.files(courseId)
+            savedFiles.forEachIndexed { idx, r -> key(r.id) {
+                DriveRow(r, go, if (r.isFolder) "Folder" else null, onRemove = { DriveLibrary.toggle(r, courseId) }, showLine = idx < savedFiles.lastIndex)
+            } }
         }
     }
 }
