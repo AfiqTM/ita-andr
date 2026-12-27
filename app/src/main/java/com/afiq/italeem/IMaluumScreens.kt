@@ -957,76 +957,180 @@ fun IMaluumFinalExamScreen(onBack: () -> Unit) {
                             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
                             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
                         }.timeInMillis
-                        val parsed = snap.exams.map { e -> e to parseExamDate(e.date) }
-                            .sortedWith(compareBy({ it.second ?: Long.MAX_VALUE }, { if (it.first.time.uppercase() == "AM") 0 else 1 }))
+                        val displayFmt = remember { SimpleDateFormat("EEE, d MMM yyyy", Locale.US) }
+                        val parsed = snap.exams.mapIndexed { idx, e ->
+                            val ms = parseExamDate(e.date)
+                            Triple(idx, e, ms)
+                        }.sortedWith(compareBy(
+                            { it.third ?: Long.MAX_VALUE },
+                            { when (it.second.time.trim().uppercase()) { "AM" -> 0; "PM" -> 1; else -> 2 } },
+                            { it.first }
+                        ))
 
-                        val nextIdx = parsed.indexOfFirst { (_, d) -> d != null && d >= todayStart }
-                        // Countdown Hero
+                        val nextIdx = parsed.indexOfFirst { (_, _, d) -> d != null && d >= todayStart }
+                        val hasAnyParsedDate = parsed.any { it.third != null }
+
+                        // Borderless Countdown Hero (matches iOS 1:1)
                         Row(
-                            Modifier.fillMaxWidth().glowCard(18.dp).padding(18.dp),
+                            Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            if (nextIdx >= 0) {
-                                val days = ((parsed[nextIdx].second!! - todayStart) / 86400_000L).toInt()
+                            if (nextIdx >= 0 && parsed[nextIdx].third != null) {
+                                val days = ((parsed[nextIdx].third!! - todayStart) / 86400_000L).toInt()
+                                val word = if (days == 1) "day" else "days"
+                                val headline = when {
+                                    days == 0 -> "exam today"
+                                    nextIdx == 0 -> "$word to your first exam"
+                                    else -> "$word to your next exam"
+                                }
                                 T(days.toString(), Theme.accent, 34, FontWeight.Bold)
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    T(
-                                        when {
-                                            days == 0 -> "exam today"
-                                            nextIdx == 0 -> "${if (days == 1) "day" else "days"} to your first exam"
-                                            else -> "${if (days == 1) "day" else "days"} to your next exam"
-                                        },
-                                        Theme.txt, 15, FontWeight.SemiBold
-                                    )
-                                    T(
-                                        "${parsed[nextIdx].first.code} · ${parsed[nextIdx].first.date}",
-                                        Theme.muted, 12
-                                    )
+                                    T(headline, Theme.txt, 15, FontWeight.SemiBold)
+                                    T("${parsed.size} paper${if (parsed.size == 1) "" else "s"}", Theme.muted, 12)
                                 }
                             } else {
-                                Column {
-                                    T("All exams completed", Theme.txt, 16, FontWeight.SemiBold)
-                                    T("${parsed.size} paper${if (parsed.size == 1) "" else "s"} listed", Theme.muted, 12)
+                                T(parsed.size.toString(), Theme.accent, 34, FontWeight.Bold)
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    T(
+                                        if (hasAnyParsedDate) "all exams completed"
+                                        else "paper${if (parsed.size == 1) "" else "s"} scheduled",
+                                        Theme.txt, 15, FontWeight.SemiBold
+                                    )
+                                    if (hasAnyParsedDate) {
+                                        T("${parsed.size} paper${if (parsed.size == 1) "" else "s"}", Theme.muted, 12)
+                                    }
                                 }
                             }
                         }
 
-                        // Ticket-style exam cards
-                        parsed.forEachIndexed { idx, (exam, dateMs) ->
-                            val isPast = dateMs != null && dateMs < todayStart
-                            Column(Modifier.fillMaxWidth()) {
+                        // 8-column Calendar Grid (first exam -> last exam, max 32 days)
+                        val validDates = parsed.mapNotNull { it.third }
+                        val firstMs = validDates.minOrNull()
+                        val lastMs = validDates.maxOrNull()
+                        if (firstMs != null && lastMs != null) {
+                            val examDaySet = validDates.toSet()
+                            val calDays = mutableListOf<Long>()
+                            val c = Calendar.getInstance().apply { timeInMillis = firstMs }
+                            val capMs = min(lastMs, firstMs + 31L * 86400_000L)
+                            while (c.timeInMillis <= capMs && calDays.size < 32) {
+                                calDays.add(c.timeInMillis)
+                                c.add(Calendar.DAY_OF_YEAR, 1)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                calDays.chunked(8).forEach { week ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        week.forEach { dMs ->
+                                            val isExam = dMs in examDaySet
+                                            val dayNum = Calendar.getInstance().apply { timeInMillis = dMs }.get(Calendar.DAY_OF_MONTH)
+                                            Box(
+                                                Modifier.weight(1f).height(36.dp)
+                                                    .then(
+                                                        if (isExam) Modifier.clip(RoundedCornerShape(9.dp)).background(Theme.accent)
+                                                        else Modifier.glowCard(9.dp, compact = true)
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                T(
+                                                    "$dayNum",
+                                                    if (isExam) Theme.onAccent else Theme.muted,
+                                                    13, FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                        repeat(8 - week.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Timeline Connectors + Ticket Cards (matches iOS 1:1)
+                        Column(Modifier.fillMaxWidth()) {
+                            parsed.forEachIndexed { idx, (_, exam, dateMs) ->
+                                val prevMs = if (idx > 0) parsed[idx - 1].third else null
+                                val (connHeight, connLabel) = if (idx == 0) {
+                                    24.dp to ""
+                                } else if (prevMs != null && dateMs != null) {
+                                    val diff = ((dateMs - prevMs) / 86400_000L).toInt()
+                                    when {
+                                        diff <= 0 -> 20.dp to "Same day"
+                                        diff == 1 -> 26.dp to "Next day"
+                                        diff == 2 -> 30.dp to "2 days later"
+                                        diff == 3 -> 36.dp to "3 days later"
+                                        diff == 7 -> 54.dp to "After a week"
+                                        else -> min(64, 20 + diff * 6).dp to "$diff days later"
+                                    }
+                                } else {
+                                    22.dp to ""
+                                }
+
                                 Row(
-                                    Modifier.fillMaxWidth().glowCard(16.dp),
+                                    Modifier.padding(start = 24.dp).height(connHeight),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    Canvas(Modifier.width(2.dp).fillMaxHeight()) {
+                                        drawLine(
+                                            color = Theme.accent.copy(alpha = 0.45f),
+                                            start = Offset(size.width / 2f, 0f),
+                                            end = Offset(size.width / 2f, size.height),
+                                            strokeWidth = 2.dp.toPx(),
+                                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+                                        )
+                                    }
+                                    if (connLabel.isNotEmpty()) {
+                                        T(connLabel, Theme.muted, 12)
+                                    }
+                                }
+
+                                val codeAndSec = if (exam.section.isEmpty()) exam.code else "${exam.code}, Sec ${exam.section}"
+                                val meta = listOf(exam.venue.trim(), codeAndSec.trim()).filter { it.isNotEmpty() }.joinToString(" \u00B7 ")
+                                val dateText = dateMs?.let { displayFmt.format(Date(it)) } ?: exam.date
+                                val timeUp = exam.time.trim().uppercase()
+
+                                Row(
+                                    Modifier.fillMaxWidth().glowCard(14.dp).height(IntrinsicSize.Min),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(
                                         Modifier.weight(1f).padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            T(exam.code, Theme.accent, 12, FontWeight.Bold)
-                                            if (exam.section.isNotEmpty()) T("· Sec ${exam.section}", Theme.muted, 12)
+                                        T(dateText, Theme.accent, 12, FontWeight.Bold)
+                                        T(TimetableText.normalCase(exam.name), Theme.txt, 15, FontWeight.SemiBold)
+                                        when {
+                                            timeUp == "AM" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Icon(Icons.Outlined.WbSunny, null, tint = Theme.txt, modifier = Modifier.size(14.dp))
+                                                T("9:00 AM", Theme.txt, 13)
+                                            }
+                                            timeUp == "PM" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Icon(Icons.Outlined.Contrast, null, tint = Theme.txt, modifier = Modifier.size(14.dp))
+                                                T("2:30 PM", Theme.txt, 13)
+                                            }
+                                            exam.time.any { it.isDigit() } -> T(exam.time.trim(), Theme.txt, 13)
+                                            exam.time.isNotBlank() -> T("Time unclear (\u201C${exam.time.trim()}\u201D), please check", Theme.txt, 13)
                                         }
-                                        T(TimetableText.normalCase(exam.name), if (isPast) Theme.muted else Theme.txt, 15, FontWeight.SemiBold)
-                                        T("${exam.date} · ${exam.time}", Theme.muted, 12)
-                                        if (exam.venue.isNotEmpty()) T(exam.venue, Theme.muted, 12)
+                                        if (meta.isNotEmpty()) T(meta, Theme.muted, 12)
                                     }
-                                    // Seat stub
-                                    Box(
-                                        Modifier
-                                            .width(72.dp)
-                                            .padding(vertical = 14.dp, horizontal = 10.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            T("SEAT", Theme.muted, 10, FontWeight.SemiBold)
-                                            T(exam.seat.ifEmpty { "-" }, Theme.accent, 20, FontWeight.Bold)
+                                    if (exam.seat.isNotBlank() && exam.seat.trim() != "-") {
+                                        Canvas(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp)) {
+                                            drawLine(
+                                                color = Theme.line,
+                                                start = Offset(0f, 0f),
+                                                end = Offset(0f, size.height),
+                                                strokeWidth = 1.dp.toPx(),
+                                                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+                                            )
+                                        }
+                                        Column(
+                                            Modifier.width(68.dp).padding(horizontal = 8.dp, vertical = 14.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            T("Seat", Theme.muted, 11)
+                                            T(exam.seat.trim(), Theme.accent, 20, FontWeight.Bold)
                                         }
                                     }
-                                }
-                                if (idx < parsed.lastIndex) {
-                                    Box(Modifier.padding(start = 24.dp).height(12.dp).width(2.dp).background(Theme.line))
                                 }
                             }
                         }

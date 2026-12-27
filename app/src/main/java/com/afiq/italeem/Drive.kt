@@ -493,6 +493,126 @@ fun DriveConnectCard() {
 
 // MARK: - Rows
 
+/** Vector glyphs matching iOS MyDrive.swift SF Symbols 1:1 (folder.fill, doc.richtext, photo, film, waveform, tablecells, play.rectangle, doc.text, doc). */
+@Composable
+fun DriveFileGlyph(ref: DriveRef, tint: Color, size: androidx.compose.ui.unit.Dp = 24.dp) {
+    val m = ref.mimeType.lowercase()
+    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+        val u = this.size.width / 24f
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 1.6f * u,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round
+        )
+        when {
+            ref.isFolder -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(2.5f * u, 6.5f * u)
+                    quadraticBezierTo(2.5f * u, 4.5f * u, 4.5f * u, 4.5f * u)
+                    lineTo(9.2f * u, 4.5f * u)
+                    lineTo(11.2f * u, 7f * u)
+                    lineTo(19.5f * u, 7f * u)
+                    quadraticBezierTo(21.5f * u, 7f * u, 21.5f * u, 9f * u)
+                    lineTo(21.5f * u, 18f * u)
+                    quadraticBezierTo(21.5f * u, 20f * u, 19.5f * u, 20f * u)
+                    lineTo(4.5f * u, 20f * u)
+                    quadraticBezierTo(2.5f * u, 20f * u, 2.5f * u, 18f * u)
+                    close()
+                }
+                drawPath(p, tint)
+            }
+            m.contains("pdf") -> {
+                val doc = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(5f * u, 3f * u)
+                    lineTo(14.5f * u, 3f * u)
+                    lineTo(19f * u, 7.5f * u)
+                    lineTo(19f * u, 21f * u)
+                    lineTo(5f * u, 21f * u)
+                    close()
+                }
+                drawPath(doc, tint, style = st)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(14f * u, 3f * u), androidx.compose.ui.geometry.Offset(14f * u, 8f * u), 1.4f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(14f * u, 8f * u), androidx.compose.ui.geometry.Offset(19f * u, 8f * u), 1.4f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawRoundRect(tint, androidx.compose.ui.geometry.Offset(8f * u, 10.5f * u), androidx.compose.ui.geometry.Size(8f * u, 4.2f * u), androidx.compose.ui.geometry.CornerRadius(0.8f * u), style = st)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(8f * u, 17.5f * u), androidx.compose.ui.geometry.Offset(16f * u, 17.5f * u), 1.5f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            m.startsWith("image/") -> {
+                drawRoundRect(tint, androidx.compose.ui.geometry.Offset(3f * u, 5f * u), androidx.compose.ui.geometry.Size(18f * u, 14f * u), androidx.compose.ui.geometry.CornerRadius(2.4f * u), style = st)
+                drawCircle(tint, 1.8f * u, androidx.compose.ui.geometry.Offset(8.2f * u, 9.8f * u))
+                val mtn = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(4f * u, 17f * u)
+                    lineTo(10f * u, 12.2f * u)
+                    lineTo(13.5f * u, 15.2f * u)
+                    lineTo(16.2f * u, 12.8f * u)
+                    lineTo(20f * u, 17f * u)
+                }
+                drawPath(mtn, tint, style = st)
+            }
+            m.startsWith("video/") -> {
+                drawRoundRect(tint, androidx.compose.ui.geometry.Offset(3f * u, 5f * u), androidx.compose.ui.geometry.Size(18f * u, 14f * u), androidx.compose.ui.geometry.CornerRadius(2.2f * u), style = st)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(7.5f * u, 5f * u), androidx.compose.ui.geometry.Offset(7.5f * u, 19f * u), 1.3f * u)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(16.5f * u, 5f * u), androidx.compose.ui.geometry.Offset(16.5f * u, 19f * u), 1.3f * u)
+                for (y in listOf(9.5f, 14.5f)) {
+                    drawLine(tint, androidx.compose.ui.geometry.Offset(3f * u, y * u), androidx.compose.ui.geometry.Offset(7.5f * u, y * u), 1.3f * u)
+                    drawLine(tint, androidx.compose.ui.geometry.Offset(16.5f * u, y * u), androidx.compose.ui.geometry.Offset(21f * u, y * u), 1.3f * u)
+                }
+            }
+            m.startsWith("audio/") -> {
+                val heights = listOf(4f, 9f, 14f, 10f, 6f, 12f, 4f)
+                heights.forEachIndexed { idx, h ->
+                    val x = (4.5f + idx * 2.5f) * u
+                    drawLine(tint, androidx.compose.ui.geometry.Offset(x, (12f - h / 2f) * u), androidx.compose.ui.geometry.Offset(x, (12f + h / 2f) * u), 1.8f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            }
+            m.contains("spreadsheet") || m.contains("excel") || m.contains("csv") -> {
+                drawRoundRect(tint, androidx.compose.ui.geometry.Offset(3f * u, 4.5f * u), androidx.compose.ui.geometry.Size(18f * u, 15f * u), androidx.compose.ui.geometry.CornerRadius(2.2f * u), style = st)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(3f * u, 9.5f * u), androidx.compose.ui.geometry.Offset(21f * u, 9.5f * u), 1.4f * u)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(3f * u, 14.5f * u), androidx.compose.ui.geometry.Offset(21f * u, 14.5f * u), 1.4f * u)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(9.5f * u, 4.5f * u), androidx.compose.ui.geometry.Offset(9.5f * u, 19.5f * u), 1.4f * u)
+            }
+            m.contains("presentation") || m.contains("powerpoint") -> {
+                drawRoundRect(tint, androidx.compose.ui.geometry.Offset(3f * u, 5f * u), androidx.compose.ui.geometry.Size(18f * u, 14f * u), androidx.compose.ui.geometry.CornerRadius(2.4f * u), style = st)
+                val tri = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(10f * u, 8.8f * u)
+                    lineTo(15.6f * u, 12f * u)
+                    lineTo(10f * u, 15.2f * u)
+                    close()
+                }
+                drawPath(tri, tint)
+            }
+            m.contains("document") || m.contains("word") || m.startsWith("text/") -> {
+                val doc = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(5f * u, 3f * u)
+                    lineTo(14.5f * u, 3f * u)
+                    lineTo(19f * u, 7.5f * u)
+                    lineTo(19f * u, 21f * u)
+                    lineTo(5f * u, 21f * u)
+                    close()
+                }
+                drawPath(doc, tint, style = st)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(14f * u, 3f * u), androidx.compose.ui.geometry.Offset(14f * u, 8f * u), 1.4f * u)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(14f * u, 8f * u), androidx.compose.ui.geometry.Offset(19f * u, 8f * u), 1.4f * u)
+                for (y in listOf(11.5f, 14.8f, 18f)) {
+                    drawLine(tint, androidx.compose.ui.geometry.Offset(8.2f * u, y * u), androidx.compose.ui.geometry.Offset(15.8f * u, y * u), 1.4f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            }
+            else -> {
+                val doc = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(5f * u, 3f * u)
+                    lineTo(14.5f * u, 3f * u)
+                    lineTo(19f * u, 7.5f * u)
+                    lineTo(19f * u, 21f * u)
+                    lineTo(5f * u, 21f * u)
+                    close()
+                }
+                drawPath(doc, tint, style = st)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(14f * u, 3f * u), androidx.compose.ui.geometry.Offset(14f * u, 8f * u), 1.4f * u)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(14f * u, 8f * u), androidx.compose.ui.geometry.Offset(19f * u, 8f * u), 1.4f * u)
+            }
+        }
+    }
+}
+
 fun driveIcon(r: DriveRef): ImageVector {
     val m = r.mimeType
     return when {
@@ -523,7 +643,7 @@ fun DriveRow(ref: DriveRef, go: Go, subtitle: String? = null, onRemove: (() -> U
             Modifier.weight(1f).combinedClickable(onLongClick = { menu = true }, onClick = { openDriveRef(go, ref) }).padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(driveIcon(ref), null, tint = Theme.accent, modifier = Modifier.size(26.dp))
+            DriveFileGlyph(ref, Theme.accent, 24.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     T(ref.name, Theme.txt, 15, maxLines = 2, modifier = Modifier.weight(1f, fill = false))

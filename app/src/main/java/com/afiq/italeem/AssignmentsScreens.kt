@@ -287,7 +287,7 @@ fun AssignmentsTabScreen(go: Go) {
             }
             model.error?.let { e -> T(e, Theme.muted, 13) }
         }
-        HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+        HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth().headerTopFade(24.dp)) { page ->
             val f = filters[page]
             val groups = remember(model.items, f, model.range) {
                 val out = mutableListOf<Pair<String, MutableList<AssignItem>>>()
@@ -612,11 +612,10 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                         T("Submission is locked.", Theme.muted)
                         existingFiles.forEach { f ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(Modifier.weight(1f).clickable { f.fileurl?.let { go(FileRoute(MoodleAPI.fileURL(it), f.filename ?: "File")) } },
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Filled.Description, null, tint = Theme.accent)
-                                    T(f.filename ?: "File", Theme.txt, maxLines = 1)
-                                }
+                                T(
+                                    f.filename ?: "File", Theme.txt, 16, maxLines = 2,
+                                    modifier = Modifier.weight(1f).clickable { f.fileurl?.let { go(FileRoute(MoodleAPI.fileURL(it), f.filename ?: "File")) } }
+                                )
                                 if (f.fileurl != null) ShareButton("Share submitted files") { sharePick = SharePick(shareableFiles, setOf(f.key)) }
                             }
                         }
@@ -625,15 +624,12 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                             existingFiles.forEach { f ->
                                 val removed = f.key in removedFiles
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Row(
-                                        Modifier.weight(1f).then(if (!removed) Modifier.clickable {
+                                    T(
+                                        f.filename ?: "File", if (removed) Theme.muted else Theme.txt, 16, maxLines = 2, strike = removed,
+                                        modifier = Modifier.weight(1f).then(if (!removed) Modifier.clickable {
                                             f.fileurl?.let { go(FileRoute(MoodleAPI.fileURL(it), f.filename ?: "File")) }
-                                        } else Modifier),
-                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(Icons.Filled.Description, null, tint = if (removed) Theme.muted else Theme.accent)
-                                        T(f.filename ?: "File", if (removed) Theme.muted else Theme.txt, maxLines = 1, strike = removed)
-                                    }
+                                        } else Modifier)
+                                    )
                                     if (!removed && f.fileurl != null) {
                                         ShareButton("Share submitted files") { sharePick = SharePick(shareableFiles, setOf(f.key)) }
                                     }

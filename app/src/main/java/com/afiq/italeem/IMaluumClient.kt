@@ -845,17 +845,17 @@ object IMaluumClient {
         val out = mutableListOf<IMaluumMahallahRecord>()
         for ((_, rowHtml) in dataTableRows(html)) {
             val cells = extractTDs(rowHtml)
-            if (cells.size < 4 || cells[0].isEmpty()) continue
+            if (cells.size < 8 || cells[0].isEmpty()) continue
             out.add(
                 IMaluumMahallahRecord(
-                    semYear = cells.getOrElse(0) { "" },
-                    mahallah = cells.getOrElse(1) { "" },
-                    block = cells.getOrElse(2) { "" },
-                    room = cells.getOrElse(3) { "" },
-                    compartment = cells.getOrElse(4) { "" },
-                    status = cells.getOrElse(5) { "" },
-                    checkinDate = cells.getOrElse(6) { "" },
-                    checkoutDate = cells.getOrElse(7) { "" }
+                    mahallah = cells[0],
+                    block = cells[1],
+                    status = cells[2],
+                    checkinDate = cells[3],
+                    checkoutDate = cells[4],
+                    room = cells[5],
+                    compartment = cells[6],
+                    semYear = cells[7]
                 )
             )
         }

@@ -59,6 +59,7 @@ fun DailyToolsRow(go: Go) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp)
                 .glowCard(14.dp)
                 .clickable { go(IMaluumLinkRoute) }
                 .padding(14.dp),
@@ -82,7 +83,7 @@ fun DailyToolsRow(go: Go) {
             Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             IMaluumTool.values().forEach { tool ->
@@ -320,13 +321,14 @@ fun NoticeboardScreen(go: Go) {
         Column(
             Modifier
                 .fillMaxSize()
+                .headerTopFade(24.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current)
+                .padding(top = 16.dp, bottom = 16.dp + LocalTabBarInset.current)
                 .animateContentSize(spring(dampingRatio = 0.86f, stiffness = 420f)),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     T("Noticeboard", Theme.txt, 30, FontWeight.Bold)
                     T("Class changes and notices", Theme.muted, 13)
@@ -372,7 +374,7 @@ fun NoticeboardScreen(go: Go) {
 
             // Filter Pills
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterPill("All", null, kindFilter == null) { kindFilter = null }
@@ -384,7 +386,7 @@ fun NoticeboardScreen(go: Go) {
             }
 
             // Segment Underline Tabs + Subject Filter
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 listOf("Upcoming", "Past", "Removed").forEachIndexed { idx, label ->
                     val on = tabMode == idx
                     Column(
@@ -419,12 +421,12 @@ fun NoticeboardScreen(go: Go) {
                 }
             }
 
-            DailyInfoStore.scanNote?.let { T(it, Theme.muted, 12) }
+            DailyInfoStore.scanNote?.let { T(it, Theme.muted, 12, modifier = Modifier.padding(horizontal = 16.dp)) }
 
             // Grouped Day Cards
             if (groups.isEmpty()) {
                 Column(
-                    Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 36.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -440,7 +442,7 @@ fun NoticeboardScreen(go: Go) {
                 }
             } else {
                 groups.forEach { (title, items) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         T(title, Theme.muted, 15, FontWeight.SemiBold)
                         Column(Modifier.fillMaxWidth().glowCard(12.dp)) {
                             items.forEachIndexed { idx, entry ->

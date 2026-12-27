@@ -468,26 +468,38 @@ object OfflinePrefetch {
 
 // MARK: - UI
 
-/** Small pill at the top of the app while saved data is being shown, or the connection is slow / unstable */
+/** Small pill at the top of the app while saved data is being shown, or the connection is slow / unstable (matches iOS OfflineBanner 1:1) */
 @Composable
 fun OfflineBanner(modifier: Modifier = Modifier) {
     val offline = !OfflineNet.onlineState
     val show = OfflineCache.showing || (OfflineCache.enabled && OfflineQuality.slow)
     if (!show) return
-    val text = when {
-        offline -> "Offline \u00B7 saved data"
-        OfflineQuality.quality == ConnectionQuality.UNSTABLE -> "Connection unstable \u00B7 saved data"
-        else -> "Website slow \u00B7 saved data"
-    }
-    // Smaller, and dark with the theme's own colours (accent text, theme line as a hairline border). The Light theme keeps the
-    // solid accent pill, because a dark pill would look out of place on it.
-    val light = ThemeStore.theme.light
-    val bg = if (light) Theme.accent else androidx.compose.ui.graphics.lerp(Theme.bg, androidx.compose.ui.graphics.Color.Black, 0.55f)
-    val fg = if (light) Theme.onAccent else Theme.accent
-    Box(modifier.fillMaxWidth().padding(top = 3.dp), Alignment.Center) {
-        T(text, fg, 10, FontWeight.SemiBold,
-            Modifier.clip(CircleShape).background(bg)
-                .then(if (light) Modifier else Modifier.border(1.dp, Theme.line, CircleShape))
-                .padding(horizontal = 9.dp, vertical = 2.dp))
+    val text = if (offline) "Offline \u00B7 showing saved data" else "Slow connection \u00B7 saved data first"
+    Box(modifier.fillMaxWidth().padding(vertical = 4.dp), Alignment.Center) {
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(Theme.surface2)
+                .border(1.dp, Theme.line, CircleShape)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            androidx.compose.foundation.Canvas(Modifier.size(12.dp)) {
+                val u = size.width / 24f
+                val st = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 2.1f * u,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+                val col = Theme.muted
+                drawArc(col, 225f, 90f, false, androidx.compose.ui.geometry.Offset(1f * u, 4f * u), androidx.compose.ui.geometry.Size(22f * u, 22f * u), style = st)
+                drawArc(col, 225f, 90f, false, androidx.compose.ui.geometry.Offset(5.5f * u, 8.5f * u), androidx.compose.ui.geometry.Size(13f * u, 13f * u), style = st)
+                drawCircle(col, 1.5f * u, androidx.compose.ui.geometry.Offset(12f * u, 18.5f * u))
+                if (offline) {
+                    drawLine(col, androidx.compose.ui.geometry.Offset(3.5f * u, 3.5f * u), androidx.compose.ui.geometry.Offset(20.5f * u, 20.5f * u), 2.1f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            }
+            T(text, Theme.muted, 11, FontWeight.SemiBold)
+        }
     }
 }

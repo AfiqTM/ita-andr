@@ -176,7 +176,7 @@ fun CoursesScreen(go: Go) {
 
     SavedFirstEffect(m.filter) { m.load() }
     SavedFirstEffect(Unit) { m.loadAll() }
-    LaunchedEffect(Unit) { IMaluumStore.loadIfNeeded() }
+    LaunchedEffect(Unit) { IMaluumStore.loadIfNeeded(); AppPreferences.loadIfNeeded() }
 
     Refreshable(onRefresh = { m.load(); m.loadAll() }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -384,7 +384,7 @@ fun CourseCard(course: Course) {
                 } else DefaultCover(course)
             }
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                T(course.cardTitle, Theme.txt, 15, FontWeight.SemiBold)
+                T(if (AppPreferences.preferOldCourseCards) course.fullname.replace("_", " ") else course.cardTitle, Theme.txt, 15, FontWeight.SemiBold)
                 val pct = course.completionProgress(IMaluumStore.defaultSchedule?.timetable)
                 pct?.let { p ->
                     val frac = (p / 100).toFloat().coerceIn(0f, 1f)
@@ -491,13 +491,22 @@ private fun coverFilter(t: AppTheme): ColorFilter {
     return ColorFilter.colorMatrix(ColorMatrix(m))
 }
 
+private val darkerCourseCovers = listOf(
+    0x13110DL to 0x2A2219L, 0x0F1114L to 0x202A33L, 0x130E11L to 0x2C1E25L,
+    0x0D1310L to 0x1B2B22L, 0x110F0CL to 0x352A19L, 0x0F0F14L to 0x232235L
+)
+
 // Used when a course has no (usable) image: a tonal gradient picked per course, from the current theme
 // Matches iOS DefaultCover: tan course code + thin vertical dividers + Section/SEM tags
 @Composable
 fun DefaultCover(course: Course) {
     val t = ThemeStore.theme
-    val p = t.covers[Math.abs(course.id) % t.covers.size]
+    val covers = if (t == AppTheme.DARK && AppPreferences.darkerCourseCardWallpaper) darkerCourseCovers else t.covers
+    val p = covers[Math.abs(course.id) % covers.size]
     val accentCol = if (t == AppTheme.RED_DEAD) Color.White else Theme.accent
+    val strength = AppPreferences.courseTitleStrength.coerceIn(0.05f, 1f)
+    val codeSp = AppPreferences.courseCodeSize.coerceIn(16f, 32f)
+    val oldCards = AppPreferences.preferOldCourseCards
     val tags = remember(course.id, course.fullname, course.shortname) { course.coverTags() }
     val code = remember(course.id, course.fullname, course.shortname) { course.courseCode() }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF000000L or p.first), Color(0xFF000000L or p.second))))) {
@@ -518,37 +527,49 @@ fun DefaultCover(course: Course) {
         } else {
             BookGlyph(accentCol.copy(alpha = 0.16f), Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp))
         }
-        Row(
-            Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 9.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        if (oldCards) {
             Text(
-                code,
-                color = accentCol,
-                fontSize = (if (t == AppTheme.RETRO) 18 else 22).sp,
+                (course.shortname ?: course.fullname).replace("_", " "),
+                color = accentCol.copy(alpha = 0.92f),
+                fontSize = (if (t == AppTheme.RETRO) 16 else 22).sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = headingFamily(t),
                 maxLines = 1,
-                modifier = Modifier.alignByBaseline().padding(end = 2.dp)
+                modifier = Modifier.align(Alignment.BottomStart).padding(14.dp)
             )
-            tags.forEach { tag ->
-                Box(
-                    Modifier
-                        .padding(bottom = 3.dp)
-                        .width(1.dp)
-                        .height(13.5.dp)
-                        .background(accentCol.copy(alpha = 0.5f))
-                )
+        } else {
+            Row(
+                Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 9.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text(
-                    tag,
-                    color = accentCol.copy(alpha = 0.9f),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = bodyFamily(t),
+                    code,
+                    color = accentCol.copy(alpha = strength),
+                    fontSize = (if (t == AppTheme.RETRO) codeSp * 0.72f else codeSp).sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = headingFamily(t),
                     maxLines = 1,
-                    modifier = Modifier.alignByBaseline().padding(bottom = 1.5.dp)
+                    modifier = Modifier.alignByBaseline().padding(end = 2.dp)
                 )
+                tags.forEach { tag ->
+                    Box(
+                        Modifier
+                            .padding(bottom = 3.dp)
+                            .width(1.dp)
+                            .height(13.5.dp)
+                            .background(accentCol.copy(alpha = strength * 0.5f))
+                    )
+                    Text(
+                        tag,
+                        color = accentCol.copy(alpha = strength * 0.9f),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = bodyFamily(t),
+                        maxLines = 1,
+                        modifier = Modifier.alignByBaseline().padding(bottom = 1.5.dp)
+                    )
+                }
             }
         }
     }
@@ -661,20 +682,15 @@ fun AlertsScreen(go: Go) {
             if (unread > 0) T("Mark all read", Theme.accent, 14, FontWeight.SemiBold,
                 modifier = Modifier.clickable { scope.launch { markAllRead() } }.padding(8.dp))
         }
-        Refreshable(onRefresh = { load() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
+        Refreshable(onRefresh = { load() }, modifier = Modifier.weight(1f).fillMaxWidth().headerTopFade(24.dp)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextTabs(listOf(false, true), onlyUnread, { if (it) "Unread" else "All" }, { onlyUnread = it }) { u ->
-                            if (u && unread > 0) CountBadge(unread)
-                        }
-                        if (CourseCatalog.courses.isNotEmpty()) {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Chip("All courses", courseFilter == null) { courseFilter = null }
-                                CourseCatalog.courses.forEach { c ->
-                                    val sn = c.subjectName
-                                    Chip(sn, courseFilter == sn) { courseFilter = if (courseFilter == sn) null else sn }
-                                }
+                if (CourseCatalog.courses.isNotEmpty()) {
+                    item {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Chip("All courses", courseFilter == null) { courseFilter = null }
+                            CourseCatalog.courses.forEach { c ->
+                                val sn = c.subjectName
+                                Chip(sn, courseFilter == sn) { courseFilter = if (courseFilter == sn) null else sn }
                             }
                         }
                     }
@@ -682,6 +698,7 @@ fun AlertsScreen(go: Go) {
                 error?.let { e -> item { T(e, Theme.muted, 13) } }
                 items(groups, key = { it.id }) { g ->
                     val n = g.primary
+                    val copy = remember(n.id, n.subject, n.smallmessage) { AlertCopy.format(n) }
                     val r = g.allItems.all { isRead(it) }
                     val isExpanded = g.id in expandedGroups
                     var cardMenu by remember { mutableStateOf(false) }
@@ -699,33 +716,38 @@ fun AlertsScreen(go: Go) {
                                         },
                                         onLongClick = if (matchedCourse != null) ({ cardMenu = true }) else null
                                     ).padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (!r) {
                                         Box(Modifier.size(8.dp).clip(CircleShape).background(Theme.accent))
                                     }
-                                    T(n.subject ?: "Notification", Theme.txt, 15, if (r) FontWeight.Normal else FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    T(copy.title, Theme.txt, 15, if (r) FontWeight.Medium else FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                }
+                                copy.message.takeIf { it.isNotBlank() }?.let { HT(it, Theme.muted, 12, maxLines = 3) }
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    T(fmt(n.timecreated), Theme.muted, 11)
                                     if (g.totalCount > 1) {
-                                        Box(
-                                            Modifier
-                                                .clip(CircleShape)
-                                                .background(Theme.accent.copy(alpha = 0.16f))
-                                                .clickable {
-                                                    if (isExpanded) expandedGroups.remove(g.id) else expandedGroups.add(g.id)
-                                                }
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                                        ) {
-                                            T("${g.totalCount} alerts", Theme.accent, 11, FontWeight.SemiBold)
-                                        }
+                                        T(
+                                            "${g.totalCount} alerts",
+                                            Theme.accent,
+                                            12,
+                                            FontWeight.SemiBold,
+                                            modifier = Modifier.clickable {
+                                                if (isExpanded) expandedGroups.remove(g.id) else expandedGroups.add(g.id)
+                                            }
+                                        )
                                     }
                                 }
-                                AlertRouter.readableText(n.smallmessage, n.text, n.fullmessage).takeIf { it.isNotEmpty() }?.let { HT(it, Theme.muted, 12, maxLines = 3) }
-                                T(fmt(n.timecreated), Theme.muted, 11)
                             }
                             if (isExpanded && g.extras.isNotEmpty()) {
-                                HorizontalDivider(color = Theme.line, thickness = 1.dp)
+                                HorizontalDivider(color = Theme.softLine, thickness = 1.dp)
                                 g.extras.forEachIndexed { idx, ex ->
+                                    val exCopy = remember(ex.id, ex.subject, ex.smallmessage) { AlertCopy.format(ex) }
                                     Column(
                                         Modifier.fillMaxWidth()
                                             .clickable {
@@ -736,7 +758,7 @@ fun AlertsScreen(go: Go) {
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        T(ex.subject ?: "Notification", Theme.txt, 13, FontWeight.Medium)
+                                        T(exCopy.title, Theme.txt, 13, FontWeight.Medium)
                                         T(fmt(ex.timecreated), Theme.muted, 11)
                                     }
                                 }

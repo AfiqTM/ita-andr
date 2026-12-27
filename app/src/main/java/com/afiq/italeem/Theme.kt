@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
@@ -454,10 +455,11 @@ fun Modifier.glowCard(radius: Dp = 14.dp, compact: Boolean = false): Modifier {
     when (p.card) {
         CardStyle.GLOW, CardStyle.TERMINAL -> m = m.drawBehind {
             val r = radius.toPx()
+            // Calibrated to match iOS CoreAnimation Gaussian blur radii cleanly inside 16dp screen padding
             val layers = if (compact) {
-                listOf(0.85f to 5.dp.toPx(), 0.45f to 13.dp.toPx())
+                listOf(0.85f to 3.dp.toPx(), 0.45f to 7.dp.toPx())
             } else {
-                listOf(0.85f to 5.dp.toPx(), 0.50f to 15.dp.toPx(), 0.25f to 32.dp.toPx())
+                listOf(0.85f to 3.dp.toPx(), 0.50f to 8.dp.toPx(), 0.25f to 14.dp.toPx())
             }
             val ctx = drawContext.canvas
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -536,6 +538,26 @@ fun Modifier.bottomLine(color: Color = Theme.softLine): Modifier = drawBehind {
 fun Modifier.topLine(color: Color = Theme.softLine): Modifier = drawBehind {
     drawLine(color, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
 }
+
+/** Soft top fade mask matching iOS TopFadeMask so scrolling content melts smoothly below headers. */
+fun Modifier.headerTopFade(height: Dp = 24.dp): Modifier =
+    this
+        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val h = height.toPx()
+            drawRect(
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.45f to Color.Black.copy(alpha = 0.35f),
+                    1f to Color.Black,
+                    startY = 0f,
+                    endY = h
+                ),
+                size = androidx.compose.ui.geometry.Size(size.width, h),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+            )
+        }
 
 // MARK: - Small building blocks
 

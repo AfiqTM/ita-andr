@@ -16,6 +16,10 @@ object AppPreferences {
     private const val KEY_DEDUPE = "pref.alerts.dedupe"
     private const val KEY_STACK = "pref.alerts.stack"
     private const val KEY_MUTED_COURSES = "pref.alerts.mutedCourses"
+    private const val KEY_PREFER_OLD_CARDS = "ui.preferOldCourseCards"
+    private const val KEY_DARKER_WALLPAPER = "ui.darkerCourseCardWallpaper"
+    private const val KEY_TITLE_STRENGTH = "ui.courseTitleStrength"
+    private const val KEY_CODE_SIZE = "ui.courseCodeSize"
 
     var autoReadAlerts by mutableStateOf(true)
         private set
@@ -24,6 +28,14 @@ object AppPreferences {
     var stackAlertThreads by mutableStateOf(true)
         private set
     var mutedCourses by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var preferOldCourseCards by mutableStateOf(false)
+        private set
+    var darkerCourseCardWallpaper by mutableStateOf(false)
+        private set
+    var courseTitleStrength by mutableStateOf(1.0f)
+        private set
+    var courseCodeSize by mutableStateOf(22f)
         private set
 
     private var loaded = false
@@ -35,6 +47,32 @@ object AppPreferences {
         dedupeAlerts = Prefs.plain.getBoolean(KEY_DEDUPE, true)
         stackAlertThreads = Prefs.plain.getBoolean(KEY_STACK, true)
         mutedCourses = Prefs.plain.getStringSet(KEY_MUTED_COURSES, emptySet())?.toSet() ?: emptySet()
+        preferOldCourseCards = Prefs.plain.getBoolean(KEY_PREFER_OLD_CARDS, false)
+        darkerCourseCardWallpaper = Prefs.plain.getBoolean(KEY_DARKER_WALLPAPER, false)
+        courseTitleStrength = Prefs.plain.getFloat(KEY_TITLE_STRENGTH, 1.0f).coerceIn(0.05f, 1.0f)
+        courseCodeSize = Prefs.plain.getFloat(KEY_CODE_SIZE, 22f).coerceIn(16f, 32f)
+    }
+
+    fun updatePreferOldCards(v: Boolean) {
+        preferOldCourseCards = v
+        Prefs.plain.edit().putBoolean(KEY_PREFER_OLD_CARDS, v).apply()
+    }
+
+    fun updateDarkerWallpaper(v: Boolean) {
+        darkerCourseCardWallpaper = v
+        Prefs.plain.edit().putBoolean(KEY_DARKER_WALLPAPER, v).apply()
+    }
+
+    fun updateTitleStrength(v: Float) {
+        val c = v.coerceIn(0.05f, 1.0f)
+        courseTitleStrength = c
+        Prefs.plain.edit().putFloat(KEY_TITLE_STRENGTH, c).apply()
+    }
+
+    fun updateCodeSize(v: Float) {
+        val c = v.coerceIn(16f, 32f)
+        courseCodeSize = c
+        Prefs.plain.edit().putFloat(KEY_CODE_SIZE, c).apply()
     }
 
     fun updateAutoRead(v: Boolean) {
@@ -65,9 +103,76 @@ fun PreferencesScreen(onBack: () -> Unit) {
 
     DetailScaffold("Preferences", onBack) { pad ->
         Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.padding(pad).fillMaxSize().headerTopFade(20.dp).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            OtherSection("Courses Tab")
+            Column(Modifier.fillMaxWidth().glowCard()) {
+                PrefToggleRow(
+                    title = "Prefer old course cards",
+                    subtitle = "Use the original main page course card layout and titles.",
+                    checked = AppPreferences.preferOldCourseCards,
+                    showLine = ThemeStore.theme == AppTheme.DARK || !AppPreferences.preferOldCourseCards
+                ) { AppPreferences.updatePreferOldCards(it) }
+
+                if (ThemeStore.theme == AppTheme.DARK) {
+                    PrefToggleRow(
+                        title = "Darker course card wallpaper",
+                        subtitle = "Use a darker version of the default course card covers.",
+                        checked = AppPreferences.darkerCourseCardWallpaper,
+                        showLine = !AppPreferences.preferOldCourseCards
+                    ) { AppPreferences.updateDarkerWallpaper(it) }
+                }
+
+                if (!AppPreferences.preferOldCourseCards) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                T("Title text opacity", Theme.txt, 15, FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                T("${kotlin.math.round(AppPreferences.courseTitleStrength * 100).toInt()}%", Theme.muted, 13)
+                            }
+                            androidx.compose.material3.Slider(
+                                value = AppPreferences.courseTitleStrength,
+                                onValueChange = { AppPreferences.updateTitleStrength(it) },
+                                valueRange = 0.05f..1.0f,
+                                colors = androidx.compose.material3.SliderDefaults.colors(
+                                    thumbColor = Theme.accent,
+                                    activeTrackColor = Theme.accent,
+                                    inactiveTrackColor = Theme.line
+                                )
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                T("Course code size", Theme.txt, 15, FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                T("${kotlin.math.round(AppPreferences.courseCodeSize).toInt()} pt", Theme.muted, 13)
+                            }
+                            androidx.compose.material3.Slider(
+                                value = AppPreferences.courseCodeSize,
+                                onValueChange = { AppPreferences.updateCodeSize(it) },
+                                valueRange = 16f..32f,
+                                colors = androidx.compose.material3.SliderDefaults.colors(
+                                    thumbColor = Theme.accent,
+                                    activeTrackColor = Theme.accent,
+                                    inactiveTrackColor = Theme.line
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!AppPreferences.preferOldCourseCards) {
+                OtherSection("Preview")
+                val sample = remember {
+                    Course(id = 42, fullname = "SEM1 BICS 1306 Digital & Embedded Systems", shortname = "BICS 1306 SEM1")
+                }
+                CourseCard(sample)
+            }
+
             OtherSection("Alerts")
             Column(Modifier.fillMaxWidth().glowCard()) {
                 PrefToggleRow(
