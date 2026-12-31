@@ -467,9 +467,7 @@ fun NoticeboardScreen(go: Go) {
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(top = 12.dp)
-                                .glowCard(14.dp)
-                                .padding(16.dp),
+                                .padding(top = 28.dp, start = 4.dp, end = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             T("For Samsung Devices", Theme.accent, 13, FontWeight.SemiBold)
