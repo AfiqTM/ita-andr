@@ -158,7 +158,7 @@ private fun createLiquidGlassEffect(
  * Supports tap selection and horizontal drag-to-scrub with spring physics and haptics.
  */
 @Composable
-fun FloatingTabBar(
+internal fun FloatingTabBar(
     selected: Tab,
     badge: (Tab) -> Int,
     onSelect: (Tab) -> Unit,

@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String) {
+internal enum class Tab(val label: String) {
     COURSES("Courses"),
     ASSIGNMENTS("Tasks"),
     ALERTS("Alerts"),
@@ -138,7 +138,7 @@ private enum class Tab(val label: String) {
 
 /** Solid (filled) tab icons in the style of the iOS SF Symbols, drawn so they match the theme tint exactly. */
 @Composable
-private fun TabGlyph(tab: Tab, tint: Color, label: String) {
+internal fun TabGlyph(tab: Tab, tint: Color, label: String) {
     when (tab) {
         Tab.ALERTS -> Icon(Icons.Filled.Notifications, label, tint = tint, modifier = Modifier.size(26.dp))
         Tab.WEBSITE -> Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_website_tab), label, tint = tint, modifier = Modifier.size(26.dp))
