@@ -650,7 +650,6 @@ fun AttendanceScreen(
                 } }
                 if (submitLinks.isNotEmpty()) item {
                     Column(Modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        T("SUBMIT ATTENDANCE", Theme.muted, 12)
                         submitLinks.forEach { (linkUrl, linkLabel) ->
                             AccentButton(
                                 text = if (sending) "Submitting\u2026" else linkLabel,
