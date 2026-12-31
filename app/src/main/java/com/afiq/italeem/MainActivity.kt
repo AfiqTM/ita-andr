@@ -4,6 +4,7 @@ package com.afiq.italeem
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.net.Uri
 import android.os.Bundle
@@ -11,10 +12,12 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -33,6 +36,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
@@ -40,7 +44,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -210,6 +217,7 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
     LaunchedEffect(uid) { if (uid > 0) DriveSync.configure(ctx) }
     LaunchedEffect(DriveAuth.signedIn) { if (DriveAuth.signedIn) DriveSync.syncNow(force = true) }
     AppUpdateDialog()
+    PhotoAccessPromptDialog()
 
     // Refresh the badges + widget data on launch, and again each time the app comes back to the foreground
     suspend fun refreshAll() {
@@ -459,4 +467,99 @@ private fun NormalizedDensity(content: @Composable () -> Unit) {
     val wDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val k = if (wDp in 240..600) (wDp / 440f).coerceIn(0.6f, 1.3f) else 1f
     CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f)) { content() }
+}
+
+/** One-time explainer dialog asking for photo access for the Noticeboard gesture. */
+@Composable
+private fun PhotoAccessPromptDialog() {
+    val ctx = LocalContext.current
+    val perm = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_IMAGES
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+    val keySkipped = "photo.perm.skipped"
+    var show by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(ctx, perm) != PackageManager.PERMISSION_GRANTED &&
+                !Prefs.plain.getBoolean(keySkipped, false)
+        )
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        Prefs.plain.edit().putBoolean(keySkipped, true).apply()
+    }
+    if (!show || AppUpdater.showDialog) return
+
+    AlertDialog(
+        onDismissRequest = {
+            Prefs.plain.edit().putBoolean(keySkipped, true).apply()
+            show = false
+        },
+        containerColor = Theme.surface,
+        title = {
+            Row(
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    Ionicons.Outlined.Image,
+                    contentDescription = null,
+                    tint = Theme.accent,
+                    modifier = Modifier.size(24.dp)
+                )
+                T("Allow photo access", Theme.txt, 17, FontWeight.SemiBold)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val body = buildAnnotatedString {
+                    append("iTa'leem uses photo access to read your latest screenshot automatically when you trigger the ")
+                    withStyle(SpanStyle(color = Theme.txt, fontWeight = FontWeight.Medium)) {
+                        append("Noticeboard gesture")
+                    }
+                    append(".")
+                }
+                T("", Theme.muted, 13, rich = body)
+
+                val tip = buildAnnotatedString {
+                    append("On Android 14+ / Samsung, choose ")
+                    withStyle(SpanStyle(color = Theme.accent, fontWeight = FontWeight.SemiBold)) {
+                        append("Allow all")
+                    }
+                    append(" so newly taken screenshots can be detected automatically.")
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Theme.accent.copy(alpha = 0.08f))
+                        .border(1.dp, Theme.accent.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    T("", Theme.muted, 12, rich = tip)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                Prefs.plain.edit().putBoolean(keySkipped, true).apply()
+                show = false
+            }) {
+                T("Skip", Theme.muted, 14)
+            }
+        },
+        confirmButton = {
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(Theme.accent)
+                    .clickable {
+                        show = false
+                        launcher.launch(perm)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                T("Allow access", Theme.onAccent, 14, FontWeight.SemiBold)
+            }
+        }
+    )
 }
