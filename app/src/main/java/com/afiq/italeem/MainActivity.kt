@@ -125,8 +125,8 @@ private enum class Tab(val label: String) {
     COURSES("Courses"),
     ASSIGNMENTS("Tasks"),
     ALERTS("Alerts"),
-    WEBSITE("Website"),
-    OTHERS("Others")
+    OTHERS("Others"),
+    WEBSITE("Website")
 }
 
 /** Solid (filled) tab icons in the style of the iOS SF Symbols, drawn so they match the theme tint exactly. */
@@ -316,38 +316,34 @@ val LocalTabBarInset = compositionLocalOf { 0.dp }
 @Composable
 private fun MainTabs(go: Go) {
     val app = LocalApp.current
-    var tab by rememberSaveable { mutableStateOf(Tab.COURSES) }
+    val tabs = Tab.values()
+    val scope = rememberCoroutineScope()
     val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val inset = 78.dp + navBottom   // 6 + 56 (tab) + 6 (bar) + 10 (gap) + system navigation bar
-    val coursesPager = androidx.compose.foundation.pager.rememberPagerState(initialPage = 1, pageCount = { 2 })
+    // Page 0 = Noticeboard (left of Courses), Pages 1..5 = Courses, Tasks, Alerts, Others, Website
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = 1, pageCount = { 6 })
+    val selectedTab = tabs[(pagerState.currentPage - 1).coerceIn(0, tabs.lastIndex)]
     // The pages fill the whole screen and scroll BEHIND the floating bar (like on iOS), instead of stopping above a black strip.
     Box(Modifier.fillMaxSize().background(Theme.bg)) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
             CompositionLocalProvider(LocalTabBarInset provides inset) {
-                // the website has its own toolbar at the bottom, so it stays above the bar
-                Box(Modifier.fillMaxSize().then(if (tab == Tab.WEBSITE) Modifier.padding(bottom = inset) else Modifier)) {
-                    // a short cross-fade between tabs, like the iOS tab bar
-                    androidx.compose.animation.Crossfade(tab, animationSpec = androidx.compose.animation.core.tween(160), label = "tab") { t ->
-                        when (t) {
-                            Tab.COURSES -> androidx.compose.foundation.pager.HorizontalPager(
-                                state = coursesPager,
-                                modifier = Modifier.fillMaxSize()
-                            ) { page ->
-                                if (page == 0) NoticeboardScreen(go) else CoursesScreen(go)
-                            }
-                            Tab.ASSIGNMENTS -> AssignmentsTabScreen(go)
-                            Tab.ALERTS -> AlertsScreen(go)
-                            Tab.WEBSITE -> SiteBrowserScreen(app.browser)
-                            Tab.OTHERS -> OthersScreen(go)
-                        }
+                androidx.compose.foundation.pager.HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    when (page) {
+                        0 -> NoticeboardScreen(go)
+                        1 -> CoursesScreen(go)
+                        2 -> AssignmentsTabScreen(go)
+                        3 -> AlertsScreen(go)
+                        4 -> OthersScreen(go)
+                        5 -> Box(Modifier.fillMaxSize().padding(bottom = inset)) { SiteBrowserScreen(app.browser) }
                     }
                 }
             }
             OfflineBanner(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
         }
-        val barAlpha = if (tab == Tab.COURSES) {
-            (coursesPager.currentPage + coursesPager.currentPageOffsetFraction).coerceIn(0f, 1f)
-        } else 1f
+        val barAlpha = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
         if (barAlpha > 0.02f) {
             Box(
                 Modifier
@@ -356,7 +352,7 @@ private fun MainTabs(go: Go) {
             ) {
                 RdrFontScope(RdrFont.ROCKS) {
                     FloatingTabBar(
-                        selected = tab,
+                        selected = selectedTab,
                         badge = { t ->
                             when (t) {
                                 Tab.ASSIGNMENTS -> app.assignments.badgeCount
@@ -364,7 +360,9 @@ private fun MainTabs(go: Go) {
                                 else -> 0
                             }
                         },
-                        onSelect = { tab = it }
+                        onSelect = { t ->
+                            scope.launch { pagerState.animateScrollToPage(t.ordinal + 1) }
+                        }
                     )
                 }
             }

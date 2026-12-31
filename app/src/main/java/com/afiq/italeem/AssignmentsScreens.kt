@@ -285,7 +285,7 @@ fun AssignmentsTabScreen(go: Go) {
             }
             model.error?.let { e -> T(e, Theme.muted, 13) }
         }
-        HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+        HorizontalPager(state = pagerState, userScrollEnabled = false, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
             val f = filters[page]
             val groups = remember(model.items, f, model.range) {
                 val out = mutableListOf<Pair<String, MutableList<AssignItem>>>()
