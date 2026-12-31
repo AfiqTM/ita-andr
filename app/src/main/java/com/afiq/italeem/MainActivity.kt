@@ -409,8 +409,8 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
         val labelSize = if (ThemeStore.theme == AppTheme.RED_DEAD) 10 else 11
         val shape = RoundedCornerShape(30.dp)
         val tabShape = RoundedCornerShape(26.dp)
-        val barBg = lerp(Theme.surface, Theme.line, if (ThemeStore.theme.light) 0.8f else 0.45f)
-        val inset = if (ThemeStore.theme.light) lerp(barBg, Color.Black, 0.08f) else lerp(barBg, Theme.bg, 0.7f)
+        val barBg = lerp(Theme.surface, Theme.line, if (ThemeStore.theme.light) 0.8f else 0.68f)
+        val inset = if (ThemeStore.theme.light) lerp(barBg, Color.Black, 0.08f) else Theme.bg
 
         BoxWithConstraints(
             Modifier.fillMaxWidth()
