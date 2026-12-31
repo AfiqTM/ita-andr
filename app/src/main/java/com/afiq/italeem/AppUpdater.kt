@@ -100,9 +100,6 @@ object AppUpdater {
 
     fun dismiss(tag: String) {
         showDialog = false
-        if (!downloading) {
-            Prefs.plain.edit().putString(KEY_DISMISSED_TAG, tag).apply()
-        }
     }
 
     suspend fun check(ctx: Context, manual: Boolean = false) {
@@ -151,20 +148,25 @@ object AppUpdater {
                 }
             }
             if (tag.isNotEmpty() && apkUrl.isNotEmpty() && isNewer(tag, local)) {
+                val cleanNotes = notes.lines()
+                    .filterNot {
+                        val t = it.trim()
+                        t.startsWith("**Full Changelog**", ignoreCase = true) ||
+                            t.startsWith("Full Changelog:", ignoreCase = true)
+                    }
+                    .joinToString("\n")
+                    .trim()
                 val rel = AppRelease(
                     version = tag.removePrefix("v").removePrefix("V"),
                     tag = tag,
-                    notes = notes,
+                    notes = cleanNotes,
                     apkUrl = apkUrl,
                     apkSize = apkSize,
                     htmlUrl = htmlUrl
                 )
                 available = rel
                 upToDateMessage = null
-                val dismissed = Prefs.plain.getString(KEY_DISMISSED_TAG, null)
-                if (manual || dismissed != rel.tag) {
-                    showDialog = true
-                }
+                showDialog = true
             } else {
                 available = null
                 if (manual) upToDateMessage = "Up to date · v$local"
