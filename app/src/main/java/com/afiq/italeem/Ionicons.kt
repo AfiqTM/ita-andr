@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Official Ionicons v8.1.1 (https://ionic.io/ionicons) rendered as Compose ImageVectors.
- * Generated from package/dist/svg/*.svg.
+ * Generated from official Ionicons SVGs.
  */
 object Ionicons {
     private val Black = SolidColor(Color.Black)

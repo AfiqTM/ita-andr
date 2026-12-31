@@ -149,7 +149,7 @@ object CourseLecturers {
                 }
                 if (needLookup.isNotEmpty()) {
                     val users: List<Person> = tryOrNull {
-                        MoodleAPI.call("core_user_get_users_by_field", mapOf("field" to "id", "values" to needLookup.map { it.id }))
+                        MoodleAPI.call<List<Person>>("core_user_get_users_by_field", mapOf("field" to "id", "values" to needLookup.map { it.id }))
                     }.orEmpty()
                     val userById = users.associateBy { it.id }
                     for (c in needLookup) {
