@@ -12,8 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -627,7 +625,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(Icons.Filled.Timer, null, tint = timerColor, modifier = Modifier.size(14.dp))
+                                    Icon(Ionicons.Filled.Timer, null, tint = timerColor, modifier = Modifier.size(14.dp))
                                     T(formatCountdown(left), timerColor, 12, FontWeight.Bold)
                                 }
                             }
@@ -653,7 +651,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Filled.GridView, null, tint = Theme.accent, modifier = Modifier.size(14.dp))
+                                Icon(Ionicons.Filled.GridView, null, tint = Theme.accent, modifier = Modifier.size(14.dp))
                                 T("Grid", Theme.accent, 12, FontWeight.SemiBold)
                             }
                             if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Theme.accent)
@@ -690,9 +688,9 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                     ) {
                                         Icon(
                                             if (ch.isCheckbox) {
-                                                if (isOn) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank
+                                                if (isOn) Ionicons.Filled.CheckBox else Ionicons.Filled.CheckBoxOutlineBlank
                                             } else {
-                                                if (isOn) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked
+                                                if (isOn) Ionicons.Filled.RadioButtonChecked else Ionicons.Filled.RadioButtonUnchecked
                                             },
                                             null,
                                             tint = if (isOn) Theme.accent else Theme.muted,
@@ -719,7 +717,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 T(curLabel, if (curVal == "0") Theme.muted else Theme.txt, 14, modifier = Modifier.weight(1f))
-                                                Icon(Icons.Filled.ExpandMore, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                                                Icon(Ionicons.Filled.ExpandMore, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
                                             }
                                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                                 mr.options.forEach { opt ->
@@ -753,7 +751,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 T(curLabel, if (curVal == "0") Theme.muted else Theme.txt, 14, modifier = Modifier.weight(1f))
-                                                Icon(Icons.Filled.ExpandMore, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                                                Icon(Ionicons.Filled.ExpandMore, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
                                             }
                                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                                 gs.options.forEach { opt ->
@@ -795,7 +793,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
                                                     T(curUnitLabel.ifEmpty { "Unit" }, Theme.txt, 14, FontWeight.SemiBold)
-                                                    Icon(Icons.Filled.ExpandMore, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
+                                                    Icon(Ionicons.Filled.ExpandMore, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
                                                 }
                                                 DropdownMenu(expanded = unitExpanded, onDismissRequest = { unitExpanded = false }) {
                                                     pq.unitOptions.forEach { opt ->
@@ -929,10 +927,10 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                                         ) {
                                                             Icon(
                                                                 when {
-                                                                    ch.isCorrect -> Icons.Filled.CheckCircle
-                                                                    ch.isIncorrect -> Icons.Filled.Cancel
-                                                                    ch.selected -> Icons.Filled.RadioButtonChecked
-                                                                    else -> Icons.Filled.RadioButtonUnchecked
+                                                                    ch.isCorrect -> Ionicons.Filled.CheckCircle
+                                                                    ch.isIncorrect -> Ionicons.Filled.Cancel
+                                                                    ch.selected -> Ionicons.Filled.RadioButtonChecked
+                                                                    else -> Ionicons.Filled.RadioButtonUnchecked
                                                                 },
                                                                 null,
                                                                 tint = tint,
@@ -987,7 +985,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                 verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Filled.Warning, null, tint = Tone.amber, modifier = Modifier.size(18.dp))
+                                Icon(Ionicons.Filled.Warning, null, tint = Tone.amber, modifier = Modifier.size(18.dp))
                                 T(it, Theme.txt, 13)
                             }
                         }
@@ -1000,7 +998,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                 ) {
                                     preventReasons.forEach { reason ->
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Icon(Icons.Filled.ErrorOutline, null, tint = Tone.amber, modifier = Modifier.size(18.dp))
+                                            Icon(Ionicons.Filled.ErrorOutline, null, tint = Tone.amber, modifier = Modifier.size(18.dp))
                                             T(reason, Tone.amber, 13, FontWeight.Medium)
                                         }
                                     }
@@ -1011,7 +1009,7 @@ fun QuizScreen(courseId: Int, cmid: Int, name: String, url: String, onBack: () -
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(Icons.Filled.CheckCircleOutline, null, tint = Tone.green, modifier = Modifier.size(18.dp))
+                                    Icon(Ionicons.Filled.CheckCircleOutline, null, tint = Tone.green, modifier = Modifier.size(18.dp))
                                     T("This quiz is open for attempts.", Theme.txt, 14, FontWeight.SemiBold)
                                 }
                             }

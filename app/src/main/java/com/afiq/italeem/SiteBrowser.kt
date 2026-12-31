@@ -32,13 +32,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -701,7 +694,7 @@ fun SiteBrowserScreen(browser: SiteBrowser) {
             // the site's own window (sign-in): over the page, closed by the site or with the X
             Column(Modifier.fillMaxSize().background(Theme.bg)) {
                 Row(Modifier.fillMaxWidth().background(Theme.surface).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ browser.closePopup() }, Modifier.size(40.dp)) { Icon(Icons.Filled.Close, "Close", Modifier.size(20.dp), tint = Theme.accent) }
+                    IconButton({ browser.closePopup() }, Modifier.size(40.dp)) { Icon(Ionicons.Filled.Close, "Close", Modifier.size(20.dp), tint = Theme.accent) }
                     T("Sign in", Theme.txt, 15)
                 }
                 WebProgress(browser.popupState)
@@ -718,20 +711,20 @@ fun SiteBrowserScreen(browser: SiteBrowser) {
             val btn = Modifier.size(40.dp)
             val ic = Modifier.size(20.dp)
             IconButton({ browser.webView.goBack() }, btn, enabled = st.canGoBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", ic, tint = if (st.canGoBack) Theme.accent else Theme.muted.copy(alpha = 0.4f))
+                Icon(Ionicons.AutoMirrored.Filled.ArrowBack, "Back", ic, tint = if (st.canGoBack) Theme.accent else Theme.muted.copy(alpha = 0.4f))
             }
             IconButton({ browser.webView.goForward() }, btn, enabled = st.canGoForward) {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, "Forward", ic, tint = if (st.canGoForward) Theme.accent else Theme.muted.copy(alpha = 0.4f))
+                Icon(Ionicons.AutoMirrored.Filled.ArrowForward, "Forward", ic, tint = if (st.canGoForward) Theme.accent else Theme.muted.copy(alpha = 0.4f))
             }
             Spacer(Modifier.weight(1f))
             IconButton({ if (st.loading) browser.webView.stopLoading() else browser.reload() }, btn) {
-                Icon(if (st.loading) Icons.Filled.Close else Icons.Filled.Refresh, "Reload", ic, tint = Theme.accent)
+                Icon(if (st.loading) Ionicons.Filled.Close else Ionicons.Filled.Refresh, "Reload", ic, tint = Theme.accent)
             }
-            IconButton({ browser.goHome() }, btn) { Icon(Icons.Filled.Home, "Home", ic, tint = Theme.accent) }
+            IconButton({ browser.goHome() }, btn) { Icon(Ionicons.Filled.Home, "Home", ic, tint = Theme.accent) }
             st.url?.let { u ->
                 IconButton({
                     try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } catch (e: Exception) { }
-                }, btn) { Icon(Icons.Filled.OpenInBrowser, "Open in browser", ic, tint = Theme.accent) }
+                }, btn) { Icon(Ionicons.Filled.OpenInBrowser, "Open in browser", ic, tint = Theme.accent) }
             }
         }
     }

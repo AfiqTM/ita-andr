@@ -8,9 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -272,7 +269,7 @@ fun QueuedNote(assignId: Int) {
     Column(Modifier.fillMaxWidth().clip(shape).background(Theme.surface2).border(1.dp, Theme.line, shape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            Icon(if (j.error == null) Icons.Filled.Schedule else Icons.Filled.Warning, null, tint = Theme.muted,
+            Icon(if (j.error == null) Ionicons.Filled.Schedule else Ionicons.Filled.Warning, null, tint = Theme.muted,
                 modifier = Modifier.size(18.dp))
             T(if (j.error == null)
                 "Waiting for internet \u00B7 your ${if (j.kind == JobKind.REMOVE) "removal" else if (j.submit) "submission" else "changes"} will be sent automatically"

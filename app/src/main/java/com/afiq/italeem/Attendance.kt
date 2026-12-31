@@ -13,15 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Feedback
-import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -90,10 +81,10 @@ class AttRecord(
 // MARK: - Own marks on sessions (cancelled / holiday / disputed / online), synced via Google Drive (iTaleem-sync.json)
 
 enum class AttMark(val label: String, val icon: ImageVector) {
-    CANCELLED("Cancelled", Icons.Filled.Cancel),
-    HOLIDAY("Holiday", Icons.Filled.WbSunny),
-    DISPUTED("Disputed", Icons.Filled.Feedback),
-    ONLINE("Online", Icons.Filled.Videocam);
+    CANCELLED("Cancelled", Ionicons.Filled.Cancel),
+    HOLIDAY("Holiday", Ionicons.Filled.WbSunny),
+    DISPUTED("Disputed", Ionicons.Filled.Feedback),
+    ONLINE("Online", Ionicons.Filled.Videocam);
 
     val color: Color
         get() = when (this) {
@@ -700,7 +691,7 @@ fun AttendanceScreen(
                                 val n = s.count(k)
                                 if (n > 0) tab("${k.label} $n", kindFilter == k) { kindFilter = k }
                             }
-                            Icon(Icons.Filled.SwapVert, "Reverse order", tint = Theme.muted,
+                            Icon(Ionicons.Filled.SwapVert, "Reverse order", tint = Theme.muted,
                                 modifier = Modifier.clickable { reversed = !reversed })
                         }
                     }
@@ -869,7 +860,7 @@ private fun RecordRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Icon(Icons.Filled.LocalOffer, null, tint = Theme.muted, modifier = Modifier.size(11.dp))
+                        Icon(Ionicons.Filled.LocalOffer, null, tint = Theme.muted, modifier = Modifier.size(11.dp))
                         T("Mark", Theme.muted, 11)
                     }
                 }
@@ -878,7 +869,7 @@ private fun RecordRow(
                         DropdownMenuItem(
                             text = { T(m.label, Theme.txt, 14) },
                             leadingIcon = {
-                                Icon(if (mark == m) Icons.Filled.Check else m.icon, null, tint = if (mark == m) Theme.accent else m.color, modifier = Modifier.size(18.dp))
+                                Icon(if (mark == m) Ionicons.Filled.Check else m.icon, null, tint = if (mark == m) Theme.accent else m.color, modifier = Modifier.size(18.dp))
                             },
                             onClick = { menuOpen = false; onMark(m) }
                         )
@@ -886,7 +877,7 @@ private fun RecordRow(
                     if (mark != null) {
                         DropdownMenuItem(
                             text = { T("Clear mark", Tone.red, 14) },
-                            leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Tone.red, modifier = Modifier.size(18.dp)) },
+                            leadingIcon = { Icon(Ionicons.Filled.Delete, null, tint = Tone.red, modifier = Modifier.size(18.dp)) },
                             onClick = { menuOpen = false; onMark(null) }
                         )
                     }

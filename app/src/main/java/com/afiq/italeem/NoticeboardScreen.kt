@@ -16,8 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -70,13 +68,13 @@ fun DailyToolsRow(go: Go) {
                 Modifier.size(34.dp).clip(CircleShape).background(Theme.accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Outlined.Link, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                Icon(Ionicons.Outlined.Link, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 T("Link your iMa'luum account to access widgets", Theme.txt, 14, FontWeight.SemiBold)
                 T("Timetable, CAMs, Final Exam, Result, MyMahallah & Finance", Theme.muted, 11, maxLines = 1)
             }
-            Icon(Icons.Outlined.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
+            Icon(Ionicons.Outlined.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
         }
     } else {
         Row(
@@ -270,11 +268,11 @@ private fun IMaluumToolTile(tool: IMaluumTool, width: Dp, onClick: () -> Unit) {
 // MARK: - Noticeboard Screen
 
 private fun kindIcon(k: DailyKind): ImageVector = when (k) {
-    DailyKind.CANCELLED -> Icons.Outlined.Cancel
-    DailyKind.ONLINE -> Icons.Outlined.Videocam
-    DailyKind.VENUE -> Icons.Outlined.LocationOn
-    DailyKind.RESCHEDULED -> Icons.Outlined.Schedule
-    DailyKind.NOTE -> Icons.Outlined.Info
+    DailyKind.CANCELLED -> Ionicons.Outlined.Cancel
+    DailyKind.ONLINE -> Ionicons.Outlined.Videocam
+    DailyKind.VENUE -> Ionicons.Outlined.LocationOn
+    DailyKind.RESCHEDULED -> Ionicons.Outlined.Schedule
+    DailyKind.NOTE -> Ionicons.Outlined.Info
 }
 
 private fun dayGroupLabel(millis: Long): String {
@@ -361,7 +359,7 @@ fun NoticeboardScreen(go: Go) {
                     CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                 } else {
                     IconButton(onClick = { scope.launch { DailyInfoStore.scanAnnouncements(app.courses.courses) } }) {
-                        Icon(Icons.Outlined.Refresh, "Refresh", tint = Theme.accent)
+                        Icon(Ionicons.Outlined.Refresh, "Refresh", tint = Theme.accent)
                     }
                 }
                 Box {
@@ -373,17 +371,17 @@ fun NoticeboardScreen(go: Go) {
                             .clickable { addMenuOpen = true },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Outlined.Add, "Add", tint = Theme.onAccent, modifier = Modifier.size(20.dp))
+                        Icon(Ionicons.Outlined.Add, "Add", tint = Theme.onAccent, modifier = Modifier.size(20.dp))
                     }
                     DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
                         DropdownMenuItem(
                             text = { T("Add by hand", Theme.txt, 14) },
-                            leadingIcon = { Icon(Icons.Outlined.EditNote, null, tint = Theme.accent) },
+                            leadingIcon = { Icon(Ionicons.Outlined.EditNote, null, tint = Theme.accent) },
                             onClick = { addMenuOpen = false; editingEntry = null; showEdit = true }
                         )
                         DropdownMenuItem(
                             text = { T("Read a screenshot", Theme.txt, 14) },
-                            leadingIcon = { Icon(Icons.Outlined.Image, null, tint = Theme.accent) },
+                            leadingIcon = { Icon(Ionicons.Outlined.Image, null, tint = Theme.accent) },
                             onClick = {
                                 addMenuOpen = false
                                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -426,7 +424,7 @@ fun NoticeboardScreen(go: Go) {
                 Box {
                     IconButton(onClick = { courseMenuOpen = true }) {
                         Icon(
-                            Icons.Outlined.FilterList, "Filter course",
+                            Ionicons.Outlined.FilterList, "Filter course",
                             tint = if (courseFilter == null) Theme.muted else Theme.accent
                         )
                     }
@@ -454,7 +452,7 @@ fun NoticeboardScreen(go: Go) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Outlined.EventAvailable, null, tint = Theme.accent, modifier = Modifier.size(34.dp))
+                    Icon(Ionicons.Outlined.EventAvailable, null, tint = Theme.accent, modifier = Modifier.size(34.dp))
                     T(
                         when (tabMode) { 2 -> "Nothing removed"; 1 -> "Nothing in the past"; else -> "Nothing coming up" },
                         Theme.txt, 15, FontWeight.SemiBold

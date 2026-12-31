@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -227,13 +224,13 @@ fun PageScreen(courseId: Int, cmid: Int, name: String, onBack: () -> Unit, go: G
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(Icons.Filled.AttachFile, null, tint = Theme.accent)
+                                Icon(Ionicons.Filled.AttachFile, null, tint = Theme.accent)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     T(c.filename ?: "File", Theme.txt)
                                     c.filesize?.takeIf { it > 0 }?.let { T(formatSize(it), Theme.muted, 12) }
                                 }
                                 FileStateIcon(c)
-                                Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
+                                Icon(Ionicons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
                             }
                             FileDownloadMenu(c, menu) { menu = false }
                         }

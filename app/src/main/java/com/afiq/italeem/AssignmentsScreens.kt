@@ -19,8 +19,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -637,16 +635,16 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                                         ShareButton("Share submitted files") { sharePick = SharePick(shareableFiles, setOf(f.key)) }
                                     }
                                     IconButton({ if (removed) removedFiles.remove(f.key) else removedFiles.add(f.key) }) {
-                                        Icon(if (removed) Icons.Filled.Undo else Icons.Filled.Delete, if (removed) "Undo" else "Remove",
+                                        Icon(if (removed) Ionicons.Filled.Undo else Ionicons.Filled.Delete, if (removed) "Undo" else "Remove",
                                             tint = if (removed) Theme.accent else Tone.red.copy(alpha = 0.85f))
                                     }
                                 }
                             }
                             picked.toList().forEach { f ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Filled.NoteAdd, null, tint = Theme.accent)
+                                    Icon(Ionicons.Filled.NoteAdd, null, tint = Theme.accent)
                                     T(f.name, Theme.txt, maxLines = 1, modifier = Modifier.weight(1f))
-                                    IconButton({ picked.remove(f) }) { Icon(Icons.Filled.Cancel, "Remove", tint = Theme.muted) }
+                                    IconButton({ picked.remove(f) }) { Icon(Ionicons.Filled.Cancel, "Remove", tint = Theme.muted) }
                                 }
                             }
                             // Full-width dashed Add file button matching iOS 1:1
@@ -670,7 +668,7 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(Icons.Filled.AttachFile, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                                Icon(Ionicons.Filled.AttachFile, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 T("Add file", Theme.accent, 15, FontWeight.SemiBold)
                             }
@@ -700,7 +698,7 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Filled.Delete, null, tint = Tone.red, modifier = Modifier.size(16.dp))
+                                Icon(Ionicons.Filled.Delete, null, tint = Tone.red, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 T("Remove submission", Tone.red, 14, FontWeight.Medium)
                             }

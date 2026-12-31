@@ -16,8 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -150,10 +148,10 @@ object CourseCatalog {
 // MARK: - Model
 
 enum class TodoKind(val key: String, val title: String, val icon: ImageVector, val dueLabel: String, val placeholder: String) {
-    WORK("work", "Work to do", Icons.Filled.Edit, "Should be done before", "e.g. Research for assignment 2"),
-    EXTRA_CLASS("extraClass", "Extra class", Icons.Filled.Groups, "Class on", "e.g. Extra class on Chapter 5"),
-    REVISE("revise", "Revise", Icons.Filled.Book, "Revise before", "e.g. Chapter 4 \u2013 Subnetting"),
-    OTHER("other", "Other", Icons.Filled.Checklist, "Due by", "What do you need to do?");
+    WORK("work", "Work to do", Ionicons.Filled.Edit, "Should be done before", "e.g. Research for assignment 2"),
+    EXTRA_CLASS("extraClass", "Extra class", Ionicons.Filled.Groups, "Class on", "e.g. Extra class on Chapter 5"),
+    REVISE("revise", "Revise", Ionicons.Filled.Book, "Revise before", "e.g. Chapter 4 \u2013 Subnetting"),
+    OTHER("other", "Other", Ionicons.Filled.Checklist, "Due by", "What do you need to do?");
 
     companion object { fun of(k: String) = values().firstOrNull { it.key == k } ?: OTHER }
 }
@@ -288,10 +286,10 @@ fun TodoScreen(onBack: () -> Unit) {
                 }
             } else {
                 IconButton({ showHistory = true }) {
-                    Icon(Icons.Filled.History, "History", tint = Theme.accent)
+                    Icon(Ionicons.Filled.History, "History", tint = Theme.accent)
                 }
                 IconButton({ adding = true }) {
-                    Icon(Icons.Filled.Add, "Add", tint = Theme.accent)
+                    Icon(Ionicons.Filled.Add, "Add", tint = Theme.accent)
                 }
             }
         }
@@ -434,7 +432,7 @@ private fun TodoCalendarScreenContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Filled.MenuBook, null, tint = Theme.accent, modifier = Modifier.size(40.dp))
+                    Icon(Ionicons.Filled.MenuBook, null, tint = Theme.accent, modifier = Modifier.size(40.dp))
                     T("Nothing to do", Theme.txt, 16, FontWeight.SemiBold)
                     T(
                         "Tap + to add work, an extra class or a chapter to revise.",
@@ -527,13 +525,13 @@ private fun TodoCalendarCard(
                 modifier = Modifier.weight(1f).clickable(onClick = onJumpToday)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CalendarNavButton(Icons.Filled.ChevronLeft, "Previous month") {
+                CalendarNavButton(Ionicons.Filled.ChevronLeft, "Previous month") {
                     val c = Calendar.getInstance().apply {
                         timeInMillis = displayedMonth; add(Calendar.MONTH, -1)
                     }
                     onMonthChange(startOfMonthMillis(c.timeInMillis))
                 }
-                CalendarNavButton(Icons.Filled.ChevronRight, "Next month") {
+                CalendarNavButton(Ionicons.Filled.ChevronRight, "Next month") {
                     val c = Calendar.getInstance().apply {
                         timeInMillis = displayedMonth; add(Calendar.MONTH, 1)
                     }
@@ -642,7 +640,7 @@ private fun TodoCardRow(item: TodoItem, showSubject: Boolean, onTap: () -> Unit,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(
-            Icons.Filled.RadioButtonUnchecked,
+            Ionicons.Filled.RadioButtonUnchecked,
             "Mark done",
             tint = Theme.accent,
             modifier = Modifier.size(26.dp).clip(CircleShape).clickable(onClick = onDone)
@@ -686,7 +684,7 @@ private fun TodoHistoryContent(history: List<TodoItem>) {
                             verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(Icons.Filled.CheckCircle, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
+                            Icon(Ionicons.Filled.CheckCircle, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 T(item.title, Theme.muted, 15, strike = true)
                                 item.notes?.takeIf { it.isNotBlank() }?.let { T(it, Theme.muted, 12, maxLines = 2) }
@@ -694,7 +692,7 @@ private fun TodoHistoryContent(history: List<TodoItem>) {
                                 T("Done ${todoDueText(item.completedAt ?: item.due)}", Theme.muted, 11)
                             }
                             IconButton({ TodoStore.toggle(item) }, Modifier.size(32.dp)) {
-                                Icon(Icons.Filled.Undo, "Restore", tint = Theme.accent, modifier = Modifier.size(18.dp))
+                                Icon(Ionicons.Filled.Undo, "Restore", tint = Theme.accent, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -754,7 +752,7 @@ fun TodoList(courseId: Int?, adding: Boolean = false, onAddClosed: () -> Unit = 
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(
-                        Icons.Filled.CheckCircle, "Done", tint = Theme.accent,
+                        Ionicons.Filled.CheckCircle, "Done", tint = Theme.accent,
                         modifier = Modifier.size(26.dp).clip(CircleShape).clickable { TodoStore.toggle(i) }
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -872,7 +870,7 @@ private fun TodoEditor(
                     ) {
                         T(courseName ?: "Subject (optional)", if (courseName == null) Theme.muted else Theme.txt, 14,
                             modifier = Modifier.weight(1f), maxLines = 1)
-                        Icon(Icons.Filled.ExpandMore, null, tint = Theme.accent)
+                        Icon(Ionicons.Filled.ExpandMore, null, tint = Theme.accent)
                     }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ T("None") }, { courseId = fixedCourseId; courseName = null; menu = false })
@@ -891,7 +889,7 @@ private fun TodoEditor(
                         .clickable { pickDate = true }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Event, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                    Icon(Ionicons.Filled.Event, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     T(todoDueText(due), Theme.txt, 14)
                 }

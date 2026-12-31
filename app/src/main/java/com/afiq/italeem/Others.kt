@@ -27,21 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material.icons.outlined.LibraryBooks
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -81,7 +66,7 @@ fun OthersScreen(go: Go) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OtherSection("Account")
                 Column(Modifier.fillMaxWidth().glowCard()) {
-                    OtherRow({ OtherIcon(Icons.Outlined.AccountCircle) }, "My Profile", shortName(app.site?.fullname ?: ""), line = false) {
+                    OtherRow({ OtherIcon(Ionicons.Outlined.AccountCircle) }, "My Profile", shortName(app.site?.fullname ?: ""), line = false) {
                         go(UserProfileRoute(app.site?.userid ?: 0, 0, app.site?.fullname ?: "My Profile", app.site?.userpictureurl))
                     }
                 }
@@ -93,9 +78,9 @@ fun OthersScreen(go: Go) {
                     OtherRow({ TodoBookGlyph() }, "To-Do List", if (pending == 0) "Nothing to do" else "$pending to do", badge = pending) { go(TodoRoute) }
                     OtherRow({ FxGlyph() }, "Final Exam Calculator", "Marks needed in the final exam") { go(CalcRoute) }
                     OtherRow({ DriveGlyph() }, "My Drive", DriveAuth.email ?: "Browse your Google Drive") { go(DriveRoute) }
-                    OtherRow({ OtherIcon(Icons.Outlined.CheckCircle) }, "Auto Attendance", AutoAttendanceSummary.subtitle()) { go(AutoAttendanceRoute) }
-                    OtherRow({ OtherIcon(Icons.Outlined.EventAvailable) }, "Study Plan Tracker", StudyPlanSummary.subtitle()) { go(StudyPlanRoute) }
-                    OtherRow({ OtherIcon(Icons.Outlined.LibraryBooks) }, "Semester Resources", "Academic calendar, weekly calendar, CS study plan", line = false) { go(SemesterResourcesRoute) }
+                    OtherRow({ OtherIcon(Ionicons.Outlined.CheckCircle) }, "Auto Attendance", AutoAttendanceSummary.subtitle()) { go(AutoAttendanceRoute) }
+                    OtherRow({ OtherIcon(Ionicons.Outlined.EventAvailable) }, "Study Plan Tracker", StudyPlanSummary.subtitle()) { go(StudyPlanRoute) }
+                    OtherRow({ OtherIcon(Ionicons.Outlined.LibraryBooks) }, "Semester Resources", "Academic calendar, weekly calendar, CS study plan", line = false) { go(SemesterResourcesRoute) }
                 }
             }
 
@@ -109,10 +94,10 @@ fun OthersScreen(go: Go) {
                         IIUMLoginStore.italeemEnabled -> "iTa'leem saved · ${IIUMLoginStore.italeemMatric}"
                         else -> "iTa'leem auto sign-in & iMa'luum widgets"
                     }
-                    OtherRow({ OtherIcon(Icons.Outlined.Link) }, "Link IIUM Accounts", iiumSub) { go(IMaluumLinkRoute) }
-                    OtherRow({ OtherIcon(Icons.Outlined.Tune) }, "Settings", "Alerts & reading options") { go(PreferencesRoute) }
-                    OtherRow({ OtherIcon(Icons.Outlined.Palette) }, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
-                    OtherRow({ OtherIcon(Icons.Outlined.CloudDownload) }, "Offline support",
+                    OtherRow({ OtherIcon(Ionicons.Outlined.Link) }, "Link IIUM Accounts", iiumSub) { go(IMaluumLinkRoute) }
+                    OtherRow({ OtherIcon(Ionicons.Outlined.Tune) }, "Settings", "Alerts & reading options") { go(PreferencesRoute) }
+                    OtherRow({ OtherIcon(Ionicons.Outlined.Palette) }, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
+                    OtherRow({ OtherIcon(Ionicons.Outlined.CloudDownload) }, "Offline support",
                         if (!offline) "Off \u00B7 nothing is saved"
                         else "Opens saved data with no internet" + (if (size.isEmpty()) "" else " \u00B7 $size"),
                         middle = {
@@ -142,7 +127,7 @@ fun OthersScreen(go: Go) {
                             else -> "v$localVer"
                         }
                         OtherRow(
-                            icon = { OtherIcon(Icons.Filled.SystemUpdate) },
+                            icon = { OtherIcon(Ionicons.Filled.SystemUpdate) },
                             title = "Check for updates",
                             subtitle = updSub,
                             middle = {
@@ -299,7 +284,7 @@ private fun SyncStatusRow() {
     }
     Row(Modifier.fillMaxWidth().bottomLine().padding(start = 16.dp, end = 11.dp, top = 13.5.dp, bottom = 13.5.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(24.dp), Alignment.Center) { OtherIcon(Icons.Outlined.Sync) }
+        Box(Modifier.size(24.dp), Alignment.Center) { OtherIcon(Ionicons.Outlined.Sync) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             T("Sync with website", Theme.txt, 15, FontWeight.SemiBold)
             T(text, Theme.muted, 12, maxLines = 2)
@@ -347,7 +332,7 @@ fun OfflineSupportScreen(onBack: () -> Unit) {
                     // Download now: everything the app can show offline (courses, assignments, quizzes, forums, grades ...)
                     Row(Modifier.fillMaxWidth().bottomLine().clickable(enabled = !active && online) { downloadNow() }.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Icon(Icons.Filled.Download, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
+                        Icon(Ionicons.Filled.Download, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
                         Column(Modifier.weight(1f)) {
                             T("Download now", Theme.txt, 15, FontWeight.SemiBold)
                             T(when {
@@ -359,7 +344,7 @@ fun OfflineSupportScreen(onBack: () -> Unit) {
                         }
                         if (active) CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                     }
-                    SwitchRow(Icons.Filled.Wifi, "Download on mobile data",
+                    SwitchRow(Ionicons.Filled.Wifi, "Download on mobile data",
                         if (mobile) "Saved data also updates on mobile data" else "Off \u00B7 background downloads wait for Wi-Fi", mobile) {
                         mobile = it; OfflineCache.mobileData = it
                         SyncScheduler.scheduleData(Prefs.appContext)
@@ -367,7 +352,7 @@ fun OfflineSupportScreen(onBack: () -> Unit) {
                     }
                     Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Icon(Icons.Filled.SignalCellularAlt, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
+                        Icon(Ionicons.Filled.SignalCellularAlt, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
                         Column(Modifier.weight(1f)) {
                             T("Connection", Theme.txt, 15, FontWeight.SemiBold)
                             T(if (!online) "Offline \u00B7 showing saved data" else quality, Theme.muted, 12, maxLines = 2)
@@ -451,7 +436,7 @@ private fun DefaultThemeCard() {
                     }
                 }
             }
-            if (selected) Icon(Icons.Filled.CheckCircle, "Selected", tint = Theme.accent)
+            if (selected) Icon(Ionicons.Filled.CheckCircle, "Selected", tint = Theme.accent)
         }
         Box(Modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(10.dp)).background(hex(p.bg))
             .border(1.dp, hex(p.line), RoundedCornerShape(10.dp)).padding(10.dp)) {
@@ -495,7 +480,7 @@ private fun ThemeCard(t: AppTheme, selected: Boolean, onPick: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ThemeName(t, Modifier.weight(1f))
-            if (selected) Icon(Icons.Filled.CheckCircle, "Selected", tint = Theme.accent)
+            if (selected) Icon(Ionicons.Filled.CheckCircle, "Selected", tint = Theme.accent)
         }
         // little preview of the theme's own colours
         Box(Modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(10.dp)).background(hex(p.bg))

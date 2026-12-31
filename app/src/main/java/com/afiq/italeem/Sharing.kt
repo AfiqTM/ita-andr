@@ -10,10 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -80,7 +76,7 @@ object Sharer {
 /** Share icon button (same tap area as the iOS one) */
 @Composable
 fun ShareButton(label: String = "Share files", onClick: () -> Unit) {
-    IconButton(onClick) { Icon(Icons.Filled.Share, label, tint = Theme.accent) }
+    IconButton(onClick) { Icon(Ionicons.Filled.Share, label, tint = Theme.accent) }
 }
 
 @Composable
@@ -96,13 +92,13 @@ fun SharePickerSheet(items: List<ShareItem>, preselected: Set<String>? = null, o
         containerColor = Theme.bg) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Filled.Share, null, tint = Theme.accent)
+                Icon(Ionicons.Filled.Share, null, tint = Theme.accent)
                 T("Share", Theme.txt, 20, FontWeight.Bold)
             }
             Row(Modifier.fillMaxWidth().glowCard().clickable {
                 selected = if (allSelected) emptySet() else items.map { it.id }.toSet()
             }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(if (allSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null,
+                Icon(if (allSelected) Ionicons.Filled.CheckCircle else Ionicons.Filled.RadioButtonUnchecked, null,
                     tint = if (allSelected) Theme.accent else Theme.muted)
                 T("Select all", Theme.txt, modifier = Modifier.weight(1f))
                 T("${selected.size} of ${items.size}", Theme.muted, 12)
@@ -113,7 +109,7 @@ fun SharePickerSheet(items: List<ShareItem>, preselected: Set<String>? = null, o
                     Row(Modifier.fillMaxWidth().clickable { selected = if (on) selected - f.id else selected + f.id }
                         .bottomLine().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(if (on) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null,
+                        Icon(if (on) Ionicons.Filled.CheckCircle else Ionicons.Filled.RadioButtonUnchecked, null,
                             tint = if (on) Theme.accent else Theme.muted)
                         T(f.name, Theme.txt, maxLines = 2, modifier = Modifier.weight(1f))
                     }

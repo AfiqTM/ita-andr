@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -212,12 +210,12 @@ fun CoursesScreen(go: Go) {
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(Icons.Filled.Book, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
+                            Icon(Ionicons.Filled.Book, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 T(c.fullname)
                                 if (!c.shortname.isNullOrEmpty()) T(c.shortname, Theme.muted, 12)
                             }
-                            Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
+                            Icon(Ionicons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -239,7 +237,7 @@ fun CoursesScreen(go: Go) {
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Filled.Visibility, null, tint = Theme.onAccent, modifier = Modifier.size(16.dp))
+                            Icon(Ionicons.Filled.Visibility, null, tint = Theme.onAccent, modifier = Modifier.size(16.dp))
                             T("Show again", Theme.onAccent, 13, FontWeight.SemiBold)
                         }
                     } else {
@@ -249,7 +247,7 @@ fun CoursesScreen(go: Go) {
                                 .clickable { scope.launch { m.toggleStar(c) } },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(if (starred) Icons.Filled.Star else Icons.Filled.StarBorder, if (starred) "Unstar" else "Star",
+                            Icon(if (starred) Ionicons.Filled.Star else Ionicons.Filled.StarBorder, if (starred) "Unstar" else "Star",
                                 modifier = Modifier.size(22.dp),
                                 tint = if (starred) Color(0xFF000000L or ThemeStore.theme.onCoverAccent) else Color.White.copy(alpha = 0.85f))
                         }
@@ -257,13 +255,13 @@ fun CoursesScreen(go: Go) {
                     DropdownMenu(expanded = menuFor == c.id, onDismissRequest = { menuFor = null }) {
                         DropdownMenuItem(
                             text = { T(if (starred) "Unstar" else "Star") },
-                            leadingIcon = { Icon(if (starred) Icons.Filled.StarBorder else Icons.Filled.Star, null, tint = Theme.accent) },
+                            leadingIcon = { Icon(if (starred) Ionicons.Filled.StarBorder else Ionicons.Filled.Star, null, tint = Theme.accent) },
                             onClick = { menuFor = null; scope.launch { m.toggleStar(c) } }
                         )
                         DropdownMenuItem(
                             text = { T(if (m.filter == CourseFilter.HIDDEN) "Show again" else "Remove from view") },
                             leadingIcon = {
-                                Icon(if (m.filter == CourseFilter.HIDDEN) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                Icon(if (m.filter == CourseFilter.HIDDEN) Ionicons.Filled.Visibility else Ionicons.Filled.VisibilityOff,
                                     null, tint = Theme.accent)
                             },
                             onClick = { menuFor = null; scope.launch { m.toggleHide(c, app.site?.userid ?: 0) } }
@@ -424,7 +422,7 @@ fun SearchField(
         modifier.height(46.dp).clip(shape).background(Theme.surface).border(1.dp, Theme.line, shape).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(Icons.Filled.Search, null, tint = Theme.muted, modifier = Modifier.size(22.dp))
+        Icon(Ionicons.Filled.Search, null, tint = Theme.muted, modifier = Modifier.size(22.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) T(placeholder, Theme.muted.copy(alpha = 0.8f), 16)
             BasicTextField(
@@ -436,7 +434,7 @@ fun SearchField(
             )
         }
         if (value.isNotEmpty()) Icon(
-            Icons.Filled.Cancel, "Clear", tint = Theme.muted,
+            Ionicons.Filled.Cancel, "Clear", tint = Theme.muted,
             modifier = Modifier.size(18.dp).clickable { onChange("") }
         )
     }
@@ -744,14 +742,14 @@ fun AlertsScreen(go: Go) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Filled.NotificationsOff, null, tint = Theme.muted, modifier = Modifier.size(13.dp))
+                            Icon(Ionicons.Filled.NotificationsOff, null, tint = Theme.muted, modifier = Modifier.size(13.dp))
                             T("${mutedList.size} muted", Theme.muted, 12, FontWeight.SemiBold, maxLines = 1)
                         }
                         DropdownMenu(expanded = mutedMenuOpen, onDismissRequest = { mutedMenuOpen = false }) {
                             mutedList.forEach { name ->
                                 DropdownMenuItem(
                                     text = { T("Unmute: $name", Theme.txt, 14) },
-                                    leadingIcon = { Icon(Icons.Filled.Notifications, null, tint = Theme.accent, modifier = Modifier.size(16.dp)) },
+                                    leadingIcon = { Icon(Ionicons.Filled.Notifications, null, tint = Theme.accent, modifier = Modifier.size(16.dp)) },
                                     onClick = { mutedMenuOpen = false; AppPreferences.toggleMuteCourse(name) }
                                 )
                             }
@@ -845,7 +843,7 @@ fun AlertsScreen(go: Go) {
                             DropdownMenu(expanded = cardMenu, onDismissRequest = { cardMenu = false }) {
                                 DropdownMenuItem(
                                     text = { T("Mute $matchedCourse", Theme.txt, 14) },
-                                    leadingIcon = { Icon(Icons.Filled.NotificationsOff, null, tint = Theme.accent, modifier = Modifier.size(18.dp)) },
+                                    leadingIcon = { Icon(Ionicons.Filled.NotificationsOff, null, tint = Theme.accent, modifier = Modifier.size(18.dp)) },
                                     onClick = { cardMenu = false; AppPreferences.toggleMuteCourse(matchedCourse) }
                                 )
                             }
@@ -942,12 +940,12 @@ fun FinalExamCalculator(modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Filled.Calculate, null, tint = Theme.accent)
+            Icon(Ionicons.Filled.Calculate, null, tint = Theme.accent)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 T("Final exam calculator", Theme.txt, 17, FontWeight.SemiBold)
                 T("Marks needed for each grade", Theme.muted, 12)
             }
-            IconButton({ focus.clearFocus() }) { Icon(Icons.Filled.KeyboardHide, "Hide keyboard", tint = Theme.accent) }
+            IconButton({ focus.clearFocus() }) { Icon(Ionicons.Filled.KeyboardHide, "Hide keyboard", tint = Theme.accent) }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -983,7 +981,7 @@ fun FinalExamCalculator(modifier: Modifier = Modifier) {
                         T(g.remark, Theme.muted, 13, modifier = Modifier.weight(1f))
                         if (needed <= 0) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Filled.CheckCircle, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
+                                Icon(Ionicons.Filled.CheckCircle, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
                                 T("Secured", Theme.accent, 15, FontWeight.SemiBold)
                             }
                         } else if (needed > examTotal) {

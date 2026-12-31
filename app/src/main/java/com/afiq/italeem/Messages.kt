@@ -17,8 +17,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -118,7 +116,7 @@ fun MessagesButton(onClick: () -> Unit) {
         }
     }
     Box(Modifier.clip(CircleShape).clickable(onClick = onClick).padding(8.dp)) {
-        Icon(Icons.Filled.ChatBubbleOutline, if (ChatStore.unread > 0) "Messages, ${ChatStore.unread} unread" else "Messages",
+        Icon(Ionicons.Filled.ChatBubbleOutline, if (ChatStore.unread > 0) "Messages, ${ChatStore.unread} unread" else "Messages",
             tint = Theme.txt, modifier = Modifier.size(24.dp))
         if (ChatStore.unread > 0) {
             Text(
@@ -365,7 +363,7 @@ fun ChatThreadScreen(convIdInitial: Int, toUser: Int?, title: String, type: Int,
         actions = {
             if (selecting) {
                 IconButton({ confirmDelete = true }, enabled = selected.isNotEmpty() && !deleting) {
-                    Icon(Icons.Filled.Delete, "Delete", tint = if (selected.isEmpty()) Theme.muted else Tone.red.copy(alpha = 0.9f))
+                    Icon(Ionicons.Filled.Delete, "Delete", tint = if (selected.isEmpty()) Theme.muted else Tone.red.copy(alpha = 0.9f))
                 }
             } else if (msgs.any { it.id > 0 }) {
                 TextButton({ selecting = true; selected.clear() }) { Text("Select", color = Theme.accent) }
@@ -417,7 +415,7 @@ fun ChatThreadScreen(convIdInitial: Int, toUser: Int?, title: String, type: Int,
                             Modifier.size(38.dp).clip(CircleShape).background(Theme.surface2).clickable { focus.clearFocus() },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.KeyboardHide, "Hide keyboard", tint = Theme.accent, modifier = Modifier.size(18.dp))
+                            Icon(Ionicons.Filled.KeyboardHide, "Hide keyboard", tint = Theme.accent, modifier = Modifier.size(18.dp))
                         }
                     }
                     Box(
@@ -426,7 +424,7 @@ fun ChatThreadScreen(convIdInitial: Int, toUser: Int?, title: String, type: Int,
                             .clickable(enabled = canSend) { scope.launch { send() } },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Filled.ArrowUpward, "Send", tint = Theme.onAccent, modifier = Modifier.size(18.dp))
+                        Icon(Ionicons.Filled.ArrowUpward, "Send", tint = Theme.onAccent, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -463,7 +461,7 @@ fun ChatThreadScreen(convIdInitial: Int, toUser: Int?, title: String, type: Int,
                                     ).padding(vertical = 1.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                if (selecting) Icon(if (isSel) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null,
+                                if (selecting) Icon(if (isSel) Ionicons.Filled.CheckCircle else Ionicons.Filled.RadioButtonUnchecked, null,
                                     tint = if (isSel) Theme.accent else Theme.muted)
                                 Column(
                                     Modifier.weight(1f).padding(start = if (mine) 48.dp else 0.dp, end = if (mine) 0.dp else 48.dp),
@@ -484,12 +482,12 @@ fun ChatThreadScreen(convIdInitial: Int, toUser: Int?, title: String, type: Int,
                                 }
                             }
                             DropdownMenu(expanded = menuFor == m.id, onDismissRequest = { menuFor = null }) {
-                                DropdownMenuItem(text = { T("Copy") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null, tint = Theme.accent) },
+                                DropdownMenuItem(text = { T("Copy") }, leadingIcon = { Icon(Ionicons.Filled.ContentCopy, null, tint = Theme.accent) },
                                     onClick = { clipboard.setText(AnnotatedString(text)); menuFor = null })
                                 if (m.id > 0) {
-                                    DropdownMenuItem(text = { T("Select") }, leadingIcon = { Icon(Icons.Filled.CheckCircle, null, tint = Theme.accent) },
+                                    DropdownMenuItem(text = { T("Select") }, leadingIcon = { Icon(Ionicons.Filled.CheckCircle, null, tint = Theme.accent) },
                                         onClick = { menuFor = null; selecting = true; selected.clear(); selected.add(m.id) })
-                                    DropdownMenuItem(text = { T("Delete for me", Tone.red) }, leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Tone.red) },
+                                    DropdownMenuItem(text = { T("Delete for me", Tone.red) }, leadingIcon = { Icon(Ionicons.Filled.Delete, null, tint = Tone.red) },
                                         onClick = { menuFor = null; selected.clear(); selected.add(m.id); confirmDelete = true })
                                 }
                             }

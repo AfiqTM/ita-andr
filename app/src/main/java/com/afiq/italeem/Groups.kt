@@ -13,8 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -137,9 +135,9 @@ fun CourseGroupsTab(courseId: Int, modules: List<Module>, go: Go) {
                     Row(Modifier.fillMaxWidth().clickable { go(GroupRoute(courseId, m.id, m.name)) }
                         .then(if (idx < modules.lastIndex) Modifier.bottomLine() else Modifier).padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Filled.Groups, null, tint = Theme.accent, modifier = Modifier.width(24.dp))
+                        Icon(Ionicons.Filled.Groups, null, tint = Theme.accent, modifier = Modifier.width(24.dp))
                         T(m.name, Theme.txt, modifier = Modifier.weight(1f))
-                        Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
+                        Icon(Ionicons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -196,9 +194,9 @@ private fun MemberRow(p: Person, courseId: Int, isMe: Boolean, go: Go) {
         Box(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(1.dp).background(Theme.line))
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            GroupAvatar(p)
+            GroupAvatar(p, 32.dp)
             T("", Theme.txt, 14, modifier = Modifier.weight(1f), rich = label)
-            Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
+            Icon(Ionicons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -355,26 +353,40 @@ fun GroupChoice(courseId: Int, module: Module, go: Go) {
         val expanded = e.id in open || forceOpen
         val members = e.members.sortedBy { it.fullname }
         val shape = RoundedCornerShape(14.dp)
-        Column(Modifier.fillMaxWidth().glowCard().then(if (mineNow) Modifier.border(1.dp, Theme.accent.copy(alpha = 0.45f), shape) else Modifier)) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val headerBg = if (mineNow) {
+            Modifier.background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Theme.accent,
+                    0.72f to Theme.accent,
+                    1f to Theme.surface
+                )
+            )
+        } else Modifier
+        val titleColor = if (mineNow) Theme.onAccent else Theme.txt
+        val countColor = if (mineNow) Theme.onAccent.copy(alpha = 0.72f) else if (full) Theme.accent else Theme.muted
+        val chevColor = if (mineNow) Theme.onAccent.copy(alpha = 0.75f) else Theme.muted
+        Column(Modifier.fillMaxWidth().glowCard().then(if (mineNow) Modifier.border(1.5.dp, Theme.accent, shape) else Modifier)) {
+            Row(Modifier.fillMaxWidth().then(headerBg).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.weight(1f).clickable { open = if (e.id in open) open - e.id else open + e.id },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        T(e.name, Theme.txt, 15, FontWeight.SemiBold)
-                        T(if (limit > 0) "$count/$limit members" else "$count member${if (count == 1) "" else "s"}", if (full) Theme.accent else Theme.muted, 13)
+                        T(e.name, titleColor, 16, FontWeight.SemiBold)
+                        T(if (limit > 0) "$count/$limit members" else "$count member${if (count == 1) "" else "s"}", countColor, 13)
                     }
-                    Icon(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
+                    Icon(if (expanded) Ionicons.Filled.KeyboardArrowUp else Ionicons.Filled.KeyboardArrowDown, null, tint = chevColor, modifier = Modifier.size(18.dp))
                 }
                 if (busy == e.id) Spinner(Modifier.size(22.dp))
                 else if (mineNow) {
-                    T("Leave", Theme.txt, 14, FontWeight.SemiBold,
-                        modifier = Modifier.clip(CircleShape).border(1.dp, Theme.line, CircleShape).clickable { leaving = e }.padding(horizontal = 14.dp, vertical = 6.dp))
+                    val btnShape = RoundedCornerShape(8.dp)
+                    T("Leave", Theme.onAccent, 15, FontWeight.SemiBold,
+                        modifier = Modifier.clip(btnShape).background(Theme.onAccent.copy(alpha = 0.06f)).border(1.dp, Theme.onAccent.copy(alpha = 0.45f), btnShape).clickable { leaving = e }.padding(horizontal = 16.dp, vertical = 8.dp))
                 } else if (e.option != null) {
                     val can = !(full || busy != null || e.option.disabled)
+                    val btnShape = RoundedCornerShape(8.dp)
                     T(if (full) "Full" else if (chosen == null || isGroupSelect) "Join" else "Switch",
-                        if (full) Theme.muted else Theme.onAccent, 14, FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (full) Theme.surface2 else Theme.accent)
-                            .clickable(enabled = can) { scope.launch { join(e) } }.padding(horizontal = 12.dp, vertical = 6.dp))
+                        if (full) Theme.muted else Theme.onAccent, 15, FontWeight.SemiBold,
+                        modifier = Modifier.clip(btnShape).background(if (full) Theme.surface2 else Theme.accent)
+                            .clickable(enabled = can) { scope.launch { join(e) } }.padding(horizontal = 18.dp, vertical = 8.dp))
                 }
             }
             androidx.compose.animation.AnimatedVisibility(

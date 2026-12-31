@@ -26,9 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -94,7 +91,7 @@ private fun IMaluumBanner(message: String?) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        if (message.lowercase().contains("offline")) Icons.Outlined.WifiOff else Icons.Outlined.WarningAmber,
+                        if (message.lowercase().contains("offline")) Ionicons.Outlined.WifiOff else Ionicons.Outlined.WarningAmber,
                         null, tint = Theme.muted, modifier = Modifier.size(13.dp)
                     )
                     T(message, Theme.muted, 11, FontWeight.SemiBold, maxLines = 1)
@@ -307,7 +304,7 @@ fun IMaluumLinkScreen(onBack: () -> Unit) {
                             if (busy) {
                                 CircularProgressIndicator(color = Theme.accent, strokeWidth = 1.5.dp, modifier = Modifier.size(12.dp))
                             } else {
-                                Icon(Icons.Filled.Refresh, null, tint = Theme.accent, modifier = Modifier.size(13.dp))
+                                Icon(Ionicons.Filled.Refresh, null, tint = Theme.accent, modifier = Modifier.size(13.dp))
                             }
                             T(if (IMaluumStore.mode == IMaluumMode.AUTO_LOGIN) "Sync now" else "Refresh", Theme.accent, 12, FontWeight.SemiBold)
                         }
@@ -507,7 +504,7 @@ private fun ModeOptionCard(selected: Boolean, title: String, detail: String, onC
         verticalAlignment = Alignment.Top
     ) {
         Icon(
-            if (selected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+            if (selected) Ionicons.Filled.CheckCircle else Ionicons.Outlined.RadioButtonUnchecked,
             null,
             tint = if (selected) Theme.accent else Theme.muted,
             modifier = Modifier.size(20.dp).padding(top = 1.dp)
@@ -585,7 +582,7 @@ fun IMaluumTimetableScreen(onBack: () -> Unit, go: Go) {
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         T("Semester", Theme.accent, 12, FontWeight.SemiBold)
-                        Icon(Icons.Filled.UnfoldMore, null, tint = Theme.accent, modifier = Modifier.size(13.dp))
+                        Icon(Ionicons.Filled.UnfoldMore, null, tint = Theme.accent, modifier = Modifier.size(13.dp))
                     }
                     DropdownMenu(expanded = semMenuOpen, onDismissRequest = { semMenuOpen = false }) {
                         terms.forEach { t ->
@@ -607,7 +604,7 @@ fun IMaluumTimetableScreen(onBack: () -> Unit, go: Go) {
                 onClick = { scope.launch { refresh(selectedTerm) } }
             ) {
                 if (loading) CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                else Icon(Icons.Filled.Refresh, "Refresh", tint = Theme.accent)
+                else Icon(Ionicons.Filled.Refresh, "Refresh", tint = Theme.accent)
             }
         }
     ) { pad ->
@@ -623,7 +620,7 @@ fun IMaluumTimetableScreen(onBack: () -> Unit, go: Go) {
                             Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Theme.accent.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Outlined.CalendarMonth, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                            Icon(Ionicons.Outlined.CalendarMonth, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
                         }
                         Column {
                             T(active.current.label, Theme.txt, 16, FontWeight.SemiBold)
@@ -637,7 +634,7 @@ fun IMaluumTimetableScreen(onBack: () -> Unit, go: Go) {
                     Spinner(Modifier.padding(vertical = 48.dp))
                 } else {
                     IMaluumEmptyCard(
-                        Icons.Outlined.CalendarMonth,
+                        Ionicons.Outlined.CalendarMonth,
                         "Your classes, one glance",
                         if (IMaluumStore.isLinked) "Pull down to load your timetable from iMa'luum."
                         else "Link your iMa'luum account in Others to view your timetable."
@@ -825,7 +822,7 @@ fun IMaluumCAMScreen(onBack: () -> Unit) {
                 onClick = { scope.launch { refresh() } }
             ) {
                 if (loading) CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                else Icon(Icons.Filled.Refresh, "Refresh", tint = Theme.accent)
+                else Icon(Ionicons.Filled.Refresh, "Refresh", tint = Theme.accent)
             }
         }
     ) { pad ->
@@ -839,7 +836,7 @@ fun IMaluumCAMScreen(onBack: () -> Unit) {
                 if (snap != null) {
                     if (snap.courses.isEmpty()) {
                         IMaluumEmptyCard(
-                            Icons.Outlined.BarChart,
+                            Ionicons.Outlined.BarChart,
                             "No CAM records",
                             "Continuous assessment marks will appear here once lecturers publish them on iMa'luum."
                         )
@@ -850,7 +847,7 @@ fun IMaluumCAMScreen(onBack: () -> Unit) {
                     Spinner(Modifier.padding(vertical = 48.dp))
                 } else {
                     IMaluumEmptyCard(
-                        Icons.Outlined.BarChart,
+                        Ionicons.Outlined.BarChart,
                         "No CAM data yet",
                         if (IMaluumStore.isLinked) "Pull down to refresh from iMa'luum."
                         else "Link your iMa'luum account in Others to view CAMs."
@@ -1033,7 +1030,7 @@ fun IMaluumFinalExamScreen(onBack: () -> Unit) {
                 onClick = { scope.launch { refresh() } }
             ) {
                 if (loading) CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                else Icon(Icons.Filled.Refresh, "Refresh", tint = Theme.accent)
+                else Icon(Ionicons.Filled.Refresh, "Refresh", tint = Theme.accent)
             }
         }
     ) { pad ->
@@ -1047,7 +1044,7 @@ fun IMaluumFinalExamScreen(onBack: () -> Unit) {
                 if (snap != null) {
                     if (snap.exams.isEmpty()) {
                         IMaluumEmptyCard(
-                            Icons.Outlined.EventNote,
+                            Ionicons.Outlined.EventNote,
                             "No final exam schedule",
                             "Your final exam timetable will appear here once released on iMa'luum."
                         )
@@ -1199,11 +1196,11 @@ fun IMaluumFinalExamScreen(onBack: () -> Unit) {
                                         T(TimetableText.normalCase(exam.name), Theme.txt, 15, FontWeight.SemiBold)
                                         when {
                                             timeUp == "AM" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Icon(Icons.Outlined.WbSunny, null, tint = Theme.txt, modifier = Modifier.size(14.dp))
+                                                Icon(Ionicons.Outlined.WbSunny, null, tint = Theme.txt, modifier = Modifier.size(14.dp))
                                                 T("9:00 AM", Theme.txt, 13)
                                             }
                                             timeUp == "PM" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Icon(Icons.Outlined.Contrast, null, tint = Theme.txt, modifier = Modifier.size(14.dp))
+                                                Icon(Ionicons.Outlined.Contrast, null, tint = Theme.txt, modifier = Modifier.size(14.dp))
                                                 T("2:30 PM", Theme.txt, 13)
                                             }
                                             exam.time.any { it.isDigit() } -> T(exam.time.trim(), Theme.txt, 13)
@@ -1238,7 +1235,7 @@ fun IMaluumFinalExamScreen(onBack: () -> Unit) {
                     Spinner(Modifier.padding(vertical = 48.dp))
                 } else {
                     IMaluumEmptyCard(
-                        Icons.Outlined.EventNote,
+                        Ionicons.Outlined.EventNote,
                         "No exam data yet",
                         if (IMaluumStore.isLinked) "Pull down to refresh from iMa'luum."
                         else "Link your iMa'luum account in Others to view your final exam schedule."
@@ -1326,7 +1323,7 @@ fun IMaluumResultScreen(onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         T(active?.current?.label ?: "Semester", Theme.accent, 11, FontWeight.SemiBold, maxLines = 1)
-                        Icon(Icons.Filled.UnfoldMore, null, tint = Theme.accent, modifier = Modifier.size(13.dp))
+                        Icon(Ionicons.Filled.UnfoldMore, null, tint = Theme.accent, modifier = Modifier.size(13.dp))
                     }
                     DropdownMenu(expanded = semMenuOpen, onDismissRequest = { semMenuOpen = false }) {
                         terms.forEach { t ->
@@ -1348,7 +1345,7 @@ fun IMaluumResultScreen(onBack: () -> Unit) {
                 onClick = { scope.launch { load(selectedTerm) } }
             ) {
                 if (loading) CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                else Icon(Icons.Filled.Refresh, "Refresh", tint = Theme.accent)
+                else Icon(Ionicons.Filled.Refresh, "Refresh", tint = Theme.accent)
             }
         }
     ) { pad ->
@@ -1365,7 +1362,7 @@ fun IMaluumResultScreen(onBack: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.Top
                         ) {
-                            Icon(Icons.Filled.Warning, null, tint = Tone.red, modifier = Modifier.size(18.dp))
+                            Icon(Ionicons.Filled.Warning, null, tint = Tone.red, modifier = Modifier.size(18.dp))
                             T(msg, Tone.red, 13, FontWeight.Medium)
                         }
                     }
@@ -1467,7 +1464,7 @@ fun IMaluumResultScreen(onBack: () -> Unit) {
                     Spinner(Modifier.padding(vertical = 48.dp))
                 } else {
                     IMaluumEmptyCard(
-                        Icons.Outlined.School,
+                        Ionicons.Outlined.School,
                         "No result data yet",
                         if (IMaluumStore.isLinked) "Pull down to refresh from iMa'luum."
                         else "Link your iMa'luum account in Others to view your exam results."
@@ -1529,7 +1526,7 @@ fun IMaluumMahallahScreen(onBack: () -> Unit) {
                 onClick = { scope.launch { refresh() } }
             ) {
                 if (loading) CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                else Icon(Icons.Filled.Refresh, "Refresh", tint = Theme.accent)
+                else Icon(Ionicons.Filled.Refresh, "Refresh", tint = Theme.accent)
             }
         }
     ) { pad ->
@@ -1542,7 +1539,7 @@ fun IMaluumMahallahScreen(onBack: () -> Unit) {
                 IMaluumBanner(banner)
                 if (snap != null) {
                     if (snap.records.isEmpty()) {
-                        IMaluumEmptyCard(Icons.Outlined.Apartment, "No mahallah records", "No mahallah placement records were found on iMa'luum.")
+                        IMaluumEmptyCard(Ionicons.Outlined.Apartment, "No mahallah records", "No mahallah placement records were found on iMa'luum.")
                     } else {
                         snap.records.forEach { r ->
                             val hasIn = r.checkinDate.isNotBlank() && r.checkinDate.trim() != "-"
@@ -1574,7 +1571,7 @@ fun IMaluumMahallahScreen(onBack: () -> Unit) {
                     Spinner(Modifier.padding(vertical = 48.dp))
                 } else {
                     IMaluumEmptyCard(
-                        Icons.Outlined.Apartment,
+                        Ionicons.Outlined.Apartment,
                         "No mahallah data yet",
                         if (IMaluumStore.isLinked) "Pull down to refresh from iMa'luum."
                         else "Link your iMa'luum account in Others to view your mahallah info."
@@ -1691,7 +1688,7 @@ fun IMaluumFinanceScreen(onBack: () -> Unit) {
                         ctx.startActivity(Intent.createChooser(intent, "Share financial statement"))
                     }
                 }) {
-                    Icon(Icons.Outlined.Share, "Share", tint = Theme.accent)
+                    Icon(Ionicons.Outlined.Share, "Share", tint = Theme.accent)
                 }
             }
             IconButton(
@@ -1699,7 +1696,7 @@ fun IMaluumFinanceScreen(onBack: () -> Unit) {
                 onClick = { scope.launch { refresh() } }
             ) {
                 if (loading) CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                else Icon(Icons.Filled.Refresh, "Refresh", tint = Theme.accent)
+                else Icon(Ionicons.Filled.Refresh, "Refresh", tint = Theme.accent)
             }
         }
     ) { pad ->
@@ -1727,7 +1724,7 @@ fun IMaluumFinanceScreen(onBack: () -> Unit) {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
                 else -> Box(Modifier.fillMaxSize().padding(16.dp)) {
                     IMaluumEmptyCard(
-                        Icons.Outlined.AccountBalanceWallet,
+                        Ionicons.Outlined.AccountBalanceWallet,
                         "No financial statement yet",
                         if (IMaluumStore.isLinked) "Tap the refresh button to load your Finance PDF from iMa'luum."
                         else "Link your iMa'luum account in Others to view your financial statement."

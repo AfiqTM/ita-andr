@@ -19,9 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -481,7 +478,7 @@ fun DriveConnectCard() {
             Modifier.fillMaxWidth().glowCard().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Icon(Icons.Outlined.Storage, null, tint = Theme.accent, modifier = Modifier.size(44.dp))
+            Icon(Ionicons.Outlined.Storage, null, tint = Theme.accent, modifier = Modifier.size(44.dp))
             T("Connect Google Drive", Theme.txt, 20, FontWeight.SemiBold)
             T("Sign in once to browse your files here and keep your to-dos, CAMS marks and pins in sync with the website. You stay signed in.",
                 Theme.muted, 13, align = TextAlign.Center)
@@ -617,15 +614,15 @@ fun DriveFileGlyph(ref: DriveRef, tint: Color, size: androidx.compose.ui.unit.Dp
 fun driveIcon(r: DriveRef): ImageVector {
     val m = r.mimeType
     return when {
-        r.isFolder -> Icons.Filled.Folder
-        m.contains("pdf") -> Icons.Filled.PictureAsPdf
-        m.startsWith("image/") -> Icons.Filled.Image
-        m.startsWith("video/") -> Icons.Filled.Movie
-        m.startsWith("audio/") -> Icons.Filled.AudioFile
-        m.contains("spreadsheet") || m.contains("excel") || m.contains("csv") -> Icons.Filled.TableChart
-        m.contains("presentation") || m.contains("powerpoint") -> Icons.Filled.Slideshow
-        m.contains("zip") || m.contains("compressed") -> Icons.Filled.Archive
-        else -> Icons.Filled.Description
+        r.isFolder -> Ionicons.Filled.Folder
+        m.contains("pdf") -> Ionicons.Filled.PictureAsPdf
+        m.startsWith("image/") -> Ionicons.Filled.Image
+        m.startsWith("video/") -> Ionicons.Filled.Movie
+        m.startsWith("audio/") -> Ionicons.Filled.AudioFile
+        m.contains("spreadsheet") || m.contains("excel") || m.contains("csv") -> Ionicons.Filled.TableChart
+        m.contains("presentation") || m.contains("powerpoint") -> Ionicons.Filled.Slideshow
+        m.contains("zip") || m.contains("compressed") -> Ionicons.Filled.Archive
+        else -> Ionicons.Filled.Description
     }
 }
 
@@ -648,25 +645,25 @@ fun DriveRow(ref: DriveRef, go: Go, subtitle: String? = null, onRemove: (() -> U
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     T(ref.name, Theme.txt, 15, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
-                    if (pinned) Icon(Icons.Filled.PushPin, "Pinned", tint = Theme.accent, modifier = Modifier.size(14.dp))
+                    if (pinned) Icon(Ionicons.Filled.PushPin, "Pinned", tint = Theme.accent, modifier = Modifier.size(14.dp))
                 }
                 if (!subtitle.isNullOrEmpty()) T(subtitle, Theme.muted, 12)
             }
         }
         Box {
-            IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = Theme.muted) }
+            IconButton({ menu = true }) { Icon(Ionicons.Filled.MoreVert, "More", tint = Theme.muted) }
             DropdownMenu(menu, { menu = false }, modifier = Modifier.background(Theme.surface2)) {
                 DropdownMenuItem(
                     text = { Text(if (pinned) "Unpin" else "Pin", color = Theme.txt) },
-                    leadingIcon = { Icon(Icons.Filled.PushPin, null, tint = Theme.accent) },
+                    leadingIcon = { Icon(Ionicons.Filled.PushPin, null, tint = Theme.accent) },
                     onClick = { menu = false; DriveLibrary.togglePin(ref) })
                 DropdownMenuItem(
                     text = { Text("Save to subject\u2026", color = Theme.txt) },
-                    leadingIcon = { Icon(Icons.Filled.LibraryBooks, null, tint = Theme.accent) },
+                    leadingIcon = { Icon(Ionicons.Filled.LibraryBooks, null, tint = Theme.accent) },
                     onClick = { menu = false; saving = true })
                 if (onRemove != null) DropdownMenuItem(
                     text = { Text("Remove from this subject", color = Tone.red) },
-                    leadingIcon = { Icon(Icons.Filled.RemoveCircleOutline, null, tint = Tone.red) },
+                    leadingIcon = { Icon(Ionicons.Filled.RemoveCircleOutline, null, tint = Tone.red) },
                     onClick = { menu = false; onRemove() })
             }
         }
@@ -690,7 +687,7 @@ private fun SaveToSubjectDialog(ref: DriveRef, onDismiss: () -> Unit) {
                         val on = DriveLibrary.isSaved(ref, c.id)
                         Row(Modifier.fillMaxWidth().clickable { DriveLibrary.toggle(ref, c.id) }.padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(if (on) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null,
+                            Icon(if (on) Ionicons.Filled.CheckCircle else Ionicons.Filled.RadioButtonUnchecked, null,
                                 tint = if (on) Theme.accent else Theme.muted)
                             T(c.subjectName, Theme.txt, 15, modifier = Modifier.weight(1f))
                         }
@@ -721,12 +718,12 @@ fun MyDriveScreen(onBack: () -> Unit, go: Go) {
 
     DetailScaffold("My Drive", onBack, actions = {
         if (DriveAuth.signedIn) Box {
-            IconButton({ account = true }) { Icon(Icons.Filled.AccountCircle, "Account", tint = Theme.txt) }
+            IconButton({ account = true }) { Icon(Ionicons.Filled.AccountCircle, "Account", tint = Theme.txt) }
             DropdownMenu(account, { account = false }, modifier = Modifier.background(Theme.surface2)) {
                 DropdownMenuItem(text = { Text(DriveAuth.email ?: "Google account", color = Theme.muted) }, onClick = {}, enabled = false)
                 DropdownMenuItem(
                     text = { Text("Sign out of Drive", color = Tone.red) },
-                    leadingIcon = { Icon(Icons.Filled.Logout, null, tint = Tone.red) },
+                    leadingIcon = { Icon(Ionicons.Filled.Logout, null, tint = Tone.red) },
                     onClick = { account = false; DriveAuth.signOut() })
             }
         }
@@ -759,7 +756,7 @@ private fun DrivePinned(go: Go) {
     if (pins.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(Icons.Filled.PushPin, null, tint = Theme.muted, modifier = Modifier.size(14.dp))
+            Icon(Ionicons.Filled.PushPin, null, tint = Theme.muted, modifier = Modifier.size(14.dp))
             T("Pinned", Theme.muted, 12, FontWeight.SemiBold)
         }
         Column(Modifier.fillMaxWidth().glowCard()) {
@@ -792,7 +789,7 @@ fun DriveFolderScreen(folder: DriveRef, onBack: () -> Unit, go: Go) {
     val q = DriveAPI.parentQuery(folder.id)
     DetailScaffold(folder.name, onBack, actions = {
         IconButton({ DriveLibrary.togglePin(folder) }) {
-            Icon(Icons.Filled.PushPin, "Pin", tint = if (DriveLibrary.isPinned(folder)) Theme.accent else Theme.muted)
+            Icon(Ionicons.Filled.PushPin, "Pin", tint = if (DriveLibrary.isPinned(folder)) Theme.accent else Theme.muted)
         }
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
@@ -840,7 +837,7 @@ fun DriveFileScreen(ref: DriveRef, onBack: () -> Unit) {
 
     DetailScaffold(ref.name, onBack, actions = {
         IconButton({ DriveLibrary.togglePin(ref) }) {
-            Icon(Icons.Filled.PushPin, "Pin", tint = if (DriveLibrary.isPinned(ref)) Theme.accent else Theme.muted)
+            Icon(Ionicons.Filled.PushPin, "Pin", tint = if (DriveLibrary.isPinned(ref)) Theme.accent else Theme.muted)
         }
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {

@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -876,7 +874,7 @@ fun DetailScaffold(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Theme.accent) }
+                    IconButton(onClick = onBack) { Icon(Ionicons.AutoMirrored.Filled.ArrowBack, "Back", tint = Theme.accent) }
                 },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(

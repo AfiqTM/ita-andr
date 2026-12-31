@@ -13,8 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -307,7 +305,7 @@ fun StudyPlanScreen(back: () -> Unit) {
 
     DetailScaffold("Study Plan Tracker", back, actions = {
         if (plan != null) Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = Theme.accent) }
+            IconButton(onClick = { menu = true }) { Icon(Ionicons.Filled.MoreVert, "More", tint = Theme.accent) }
             DropdownMenu(menu, { menu = false }, containerColor = Theme.surface) {
                 DropdownMenuItem({ T("Upload a new PDF", Theme.txt) }, { menu = false; choosePdf() })
                 DropdownMenuItem({ T("Clear all ticks", Theme.txt) }, { menu = false; store.resetProgress() })
@@ -319,7 +317,7 @@ fun StudyPlanScreen(back: () -> Unit) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (plan == null) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Icon(Icons.Filled.EventAvailable, null, tint = Theme.accent, modifier = Modifier.size(44.dp))
+                        Icon(Ionicons.Filled.EventAvailable, null, tint = Theme.accent, modifier = Modifier.size(44.dp))
                         T("Track your degree", Theme.txt, 20, FontWeight.SemiBold)
                         T("Upload your programme's study plan PDF. It is read on your phone, nothing is sent anywhere. Then tick the subjects you have finished to see credits, categories and semesters add up.", Theme.muted, 14, align = TextAlign.Center)
                         Text("Choose PDF", color = Theme.onAccent, fontWeight = FontWeight.SemiBold,
@@ -362,7 +360,7 @@ private fun StudyContent(plan: StudyPlan, collapsed: Set<String>, setCollapsed: 
     plan.warnings?.takeIf { it.isNotEmpty() }?.let { w ->
         Column(Modifier.card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Filled.Warning, null, tint = Tone.amber, modifier = Modifier.size(18.dp))
+                Icon(Ionicons.Filled.Warning, null, tint = Tone.amber, modifier = Modifier.size(18.dp))
                 T("Check this against your PDF", Theme.txt, 13, FontWeight.SemiBold)
             }
             T("Some numbers read from the PDF don't match the totals it prints, so a subject may be missing or wrong:", Theme.muted, 12)
@@ -384,7 +382,7 @@ private fun StudyContent(plan: StudyPlan, collapsed: Set<String>, setCollapsed: 
             Box {
                 Row(Modifier.clickable { m = true }, verticalAlignment = Alignment.CenterVertically) {
                     T(store.student.label, Theme.accent, 14, FontWeight.SemiBold)
-                    Icon(Icons.Filled.ArrowDropDown, null, tint = Theme.accent)
+                    Icon(Ionicons.Filled.ArrowDropDown, null, tint = Theme.accent)
                 }
                 DropdownMenu(m, { m = false }, containerColor = Theme.surface) {
                     StudentType.values().forEach { s -> DropdownMenuItem({ T(s.label, Theme.txt) }, { m = false; store.student = s }) }
@@ -396,7 +394,7 @@ private fun StudyContent(plan: StudyPlan, collapsed: Set<String>, setCollapsed: 
     // concentration: chosen once, then the field-elective slots below fill themselves
     if (store.areaNames.isNotEmpty()) Column(Modifier.card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(if (store.concentration == null) Icons.Filled.Layers else Icons.Filled.Lock, null, tint = Theme.accent)
+            Icon(if (store.concentration == null) Ionicons.Filled.Layers else Ionicons.Filled.Lock, null, tint = Theme.accent)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 T("Concentration", Theme.muted, 12)
                 T(store.concentration ?: "Not chosen yet", Theme.txt, 15, FontWeight.SemiBold)
@@ -425,7 +423,7 @@ private fun StudyContent(plan: StudyPlan, collapsed: Set<String>, setCollapsed: 
         Column(Modifier.card()) {
             Row(Modifier.fillMaxWidth().clickable { setCollapsed(if (open) collapsed + s.id else collapsed - s.id) }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
+                Icon(if (open) Ionicons.Filled.KeyboardArrowDown else Ionicons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     T(s.title, Theme.txt, 14, FontWeight.SemiBold)
                     T("${fmt(store.semesterTaken(s))} / ${fmt(store.recommended(s))} credits", Theme.muted, 12)
@@ -450,7 +448,7 @@ private fun StudyContent(plan: StudyPlan, collapsed: Set<String>, setCollapsed: 
 
 @Composable
 private fun TickIcon(done: Boolean, modifier: Modifier = Modifier) =
-    Icon(if (done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null, tint = if (done) Theme.accent else Theme.muted, modifier = modifier.size(26.dp))
+    Icon(if (done) Ionicons.Filled.CheckCircle else Ionicons.Filled.RadioButtonUnchecked, null, tint = if (done) Theme.accent else Theme.muted, modifier = modifier.size(26.dp))
 
 /** A field-elective slot: shows the chosen course (or asks to choose one); the circle still ticks it as finished */
 @Composable

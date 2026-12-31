@@ -18,20 +18,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.Article
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -97,7 +83,7 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
                             .clickable(onClick = onBack),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", tint = Theme.txt, modifier = Modifier.size(26.dp))
+                        Icon(Ionicons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", tint = Theme.txt, modifier = Modifier.size(26.dp))
                     }
                     T(
                         title.replace("_", " ").decodedEntities,
@@ -174,7 +160,18 @@ private fun CourseContent(courseId: Int, title: String, go: Go, onScroll: (Float
         loading = false
     }
     SavedFirstEffect(courseId) { load() }
-    LaunchedEffect(courseId) { CourseCatalog.loadIfNeeded() }
+    val app = LocalApp.current
+    var fetchedCourse by remember(courseId) { mutableStateOf<Course?>(null) }
+    val resolvedCourse = remember(courseId, app.courses.courses, app.courses.allCourses, CourseCatalog.courses, fetchedCourse) {
+        app.courses.allCourses.firstOrNull { it.id == courseId }
+            ?: app.courses.courses.firstOrNull { it.id == courseId }
+            ?: CourseCatalog.courses.firstOrNull { it.id == courseId }
+            ?: fetchedCourse
+    }
+    LaunchedEffect(courseId) {
+        CourseCatalog.loadIfNeeded()
+        if (resolvedCourse == null) fetchedCourse = CourseLecturers.fetchCourse(courseId)
+    }
 
     val listState = rememberLazyListState()
     val density = androidx.compose.ui.platform.LocalDensity.current.density
@@ -185,7 +182,7 @@ private fun CourseContent(courseId: Int, title: String, go: Go, onScroll: (Float
 
     Refreshable(onRefresh = { load() }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            item { CourseHeader(CourseCatalog.courses.firstOrNull { it.id == courseId }, courseId, title, go) }
+            item { CourseHeader(resolvedCourse, courseId, title, go) }
             error?.let { e -> item { T(e, Theme.muted, 13, modifier = Modifier.padding(horizontal = 16.dp)) } }
             items(sections.filter { it.modules.isNotEmpty() || it.name.isNotEmpty() }, key = { it.id }) { s ->
                 Box(Modifier.padding(horizontal = 16.dp)) { SectionCard(courseId, s, go) }
@@ -208,7 +205,7 @@ private fun SectionCard(courseId: Int, s: CourseSection, go: Go) {
             verticalAlignment = Alignment.CenterVertically) {
             T(s.name.ifEmpty { "General" }, Theme.txt, if (ThemeStore.theme == AppTheme.RED_DEAD) 20 else 16, FontWeight.SemiBold, Modifier.weight(1f), heading = true)
             Icon(
-                Icons.Filled.ExpandMore, null, tint = Theme.accent,
+                Ionicons.Filled.ExpandMore, null, tint = Theme.accent,
                 modifier = Modifier.graphicsLayer { rotationZ = rotation }
             )
         }
@@ -232,16 +229,16 @@ private fun SectionCard(courseId: Int, s: CourseSection, go: Go) {
 }
 
 private fun iconFor(modname: String): ImageVector = when (modname) {
-    "assign" -> Icons.Outlined.EditNote
-    "forum" -> Icons.Outlined.Forum
-    "resource" -> Icons.Outlined.Description
-    "folder" -> Icons.Outlined.Folder
-    "url" -> Icons.Outlined.Link
-    "quiz" -> Icons.Outlined.HelpOutline
-    "page" -> Icons.Outlined.Article
-    "attendance" -> Icons.Outlined.CheckCircle
-    "choicegroup", "groupselect" -> Icons.Outlined.Groups
-    else -> Icons.Outlined.GridView
+    "assign" -> Ionicons.Outlined.EditNote
+    "forum" -> Ionicons.Outlined.Forum
+    "resource" -> Ionicons.Outlined.Description
+    "folder" -> Ionicons.Outlined.Folder
+    "url" -> Ionicons.Outlined.Link
+    "quiz" -> Ionicons.Outlined.HelpOutline
+    "page" -> Ionicons.Outlined.Article
+    "attendance" -> Ionicons.Outlined.CheckCircle
+    "choicegroup", "groupselect" -> Ionicons.Outlined.Groups
+    else -> Ionicons.Outlined.GridView
 }
 
 @Composable
@@ -312,7 +309,7 @@ fun FolderScreen(courseId: Int, cmid: Int, title: String, onBack: () -> Unit, go
                             onClick = { go(FileRoute(MoodleAPI.fileURL(c.fileurl!!), c.filename ?: "File")) })
                             .then(if (idx < validFiles.lastIndex) Modifier.bottomLine() else Modifier)
                             .padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Filled.Description, null, tint = Theme.accent)
+                            Icon(Ionicons.Filled.Description, null, tint = Theme.accent)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 T(c.filename ?: "File", Theme.txt)
                                 T(fmt(c.timemodified, time = false), Theme.muted, 12)
@@ -511,7 +508,7 @@ private fun Participants(courseId: Int, go: Go) {
                         AsyncImage(p.profileimageurlsmall?.let { MoodleAPI.fileURL(it) }, null,
                             Modifier.size(34.dp).clip(CircleShape).background(Theme.surface2), contentScale = ContentScale.Crop)
                         T(p.fullname, Theme.txt, modifier = Modifier.weight(1f))
-                        Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
+                        Icon(Ionicons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
                     }
                 }
             }

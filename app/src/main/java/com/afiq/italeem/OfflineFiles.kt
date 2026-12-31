@@ -11,8 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -404,14 +402,14 @@ fun FileDownloadMenu(file: ModContent?, expanded: Boolean, onDismiss: () -> Unit
         if (rev >= 0 && OfflineFileStore.isDownloaded(k)) {
             DropdownMenuItem(
                 text = { Text("Remove download", color = Tone.red) },
-                leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Tone.red) },
+                leadingIcon = { Icon(Ionicons.Filled.Delete, null, tint = Tone.red) },
                 onClick = { onDismiss(); OfflineFileStore.remove(k, byUser = true) }
             )
         } else {
             val size = f.filesize?.takeIf { it > 0 }?.let { " (" + Formatter.formatShortFileSize(ctx, it) + ")" } ?: ""
             DropdownMenuItem(
                 text = { Text("Download$size", color = Theme.txt) },
-                leadingIcon = { Icon(Icons.Filled.Download, null, tint = Theme.accent) },
+                leadingIcon = { Icon(Ionicons.Filled.Download, null, tint = Theme.accent) },
                 enabled = k !in OfflineFileStore.busy && OfflineNet.online,
                 onClick = { onDismiss(); scope.launch { OfflineFileStore.downloadManually(f) } }
             )
@@ -427,8 +425,8 @@ fun FileStateIcon(file: ModContent?) {
     val rev = OfflineFileStore.revision
     when {
         k in OfflineFileStore.busy -> CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-        rev >= 0 && OfflineFileStore.isDownloaded(k) -> Icon(Icons.Filled.DownloadForOffline, "Saved on this phone", tint = Theme.accent, modifier = Modifier.size(18.dp))
-        k in OfflineFileStore.failed -> Icon(Icons.Filled.ErrorOutline, "Download failed", tint = Theme.muted, modifier = Modifier.size(18.dp))
+        rev >= 0 && OfflineFileStore.isDownloaded(k) -> Icon(Ionicons.Filled.DownloadForOffline, "Saved on this phone", tint = Theme.accent, modifier = Modifier.size(18.dp))
+        k in OfflineFileStore.failed -> Icon(Ionicons.Filled.ErrorOutline, "Download failed", tint = Theme.muted, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -449,19 +447,19 @@ fun OfflineFilesSection(offlineOn: Boolean) {
     fun start() { OfflineFileStore.scheduleWork(ctx); scope.launch { OfflineFileStore.syncAll() } }
 
     if (offlineOn) {
-        SwitchRow(Icons.Filled.FileCopy, "Download course files",
+        SwitchRow(Ionicons.Filled.FileCopy, "Download course files",
             if (!filesOn) "Off \u00B7 PDFs and attachments aren't saved"
             else if (OfflineFileStore.autoRunning > 0) "Downloading\u2026"
             else "PDFs and attachments up to $limit MB \u00B7 $sizeText",
             filesOn) { filesOn = it; OfflineFileSettings.enabled = it; if (it) start() else OfflineFileStore.scheduleWork(ctx) }
         if (filesOn) {
-            SwitchRow(Icons.Filled.Wifi, "Files on mobile data",
+            SwitchRow(Ionicons.Filled.Wifi, "Files on mobile data",
                 if (mobile) "Files also download on mobile data" else "Off \u00B7 files wait for Wi-Fi", mobile) {
                 mobile = it; OfflineFileSettings.mobile = it; if (filesOn) start()
             }
             Row(Modifier.fillMaxWidth().bottomLine().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Icon(Icons.Filled.VerticalAlignBottom, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
+                Icon(Ionicons.Filled.VerticalAlignBottom, null, tint = Theme.accent, modifier = Modifier.size(24.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     T("Size limit per file", Theme.txt, 15, FontWeight.SemiBold)
                     T("Bigger files are skipped. Press and hold a file to download it anyway.", Theme.muted, 12)
@@ -482,7 +480,7 @@ fun OfflineFilesSection(offlineOn: Boolean) {
         Row(Modifier.fillMaxWidth().then(if (count > 0) Modifier.clickable { confirmDelete = true } else Modifier)
             .bottomLine().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(Icons.Filled.Delete, null, tint = Tone.red, modifier = Modifier.size(24.dp))
+            Icon(Ionicons.Filled.Delete, null, tint = Tone.red, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f)) {
                 T("Delete downloaded files", Theme.txt, 15, FontWeight.SemiBold)
                 T(if (count > 0) "$count file${if (count == 1) "" else "s"} \u00B7 $sizeText \u00B7 offline data is kept"

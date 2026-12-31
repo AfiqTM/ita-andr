@@ -17,8 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -100,7 +98,7 @@ fun UserProfileScreen(userid: Int, courseId: Int, name: String, imageUrl: String
                             .clickable { go(ChatOpenRoute(userid, displayName, imageUrl ?: p?.profileimageurl)) }.padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.ChatBubbleOutline, null, tint = Theme.onAccent, modifier = Modifier.size(20.dp))
+                        Icon(Ionicons.Filled.ChatBubbleOutline, null, tint = Theme.onAccent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         T("Message", Theme.onAccent, 15, FontWeight.SemiBold)
                     }

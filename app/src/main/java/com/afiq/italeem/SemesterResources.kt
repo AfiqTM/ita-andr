@@ -14,11 +14,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
@@ -52,9 +47,9 @@ class SemesterResource(val id: String, val title: String, val subtitle: String, 
 
     companion object {
         val all = listOf(
-            SemesterResource("academic_calendar", "Academic Calendar", "Semester I, 2026/2027 \u00B7 lectures, breaks and exams", Icons.Outlined.CalendarMonth),
-            SemesterResource("weekly_calendar", "Weekly Calendar", "Week by week, 28 Sep 2026 \u2013 21 Feb 2027", Icons.Outlined.DateRange),
-            SemesterResource("cs_study_plan", "CS Study Plan", "Computer Science programme structure (batch 241 and above)", Icons.Outlined.School)
+            SemesterResource("academic_calendar", "Academic Calendar", "Semester I, 2026/2027 \u00B7 lectures, breaks and exams", Ionicons.Outlined.CalendarMonth),
+            SemesterResource("weekly_calendar", "Weekly Calendar", "Week by week, 28 Sep 2026 \u2013 21 Feb 2027", Ionicons.Outlined.DateRange),
+            SemesterResource("cs_study_plan", "CS Study Plan", "Computer Science programme structure (batch 241 and above)", Ionicons.Outlined.School)
         )
         fun find(id: String) = all.firstOrNull { it.id == id }
     }
@@ -95,7 +90,7 @@ fun PdfScreen(asset: String, title: String, back: () -> Unit) {
     val res = SemesterResource.find(asset)
     val file = remember(asset) { res?.file(ctx) }
     DetailScaffold(title, back, actions = {
-        if (file != null) IconButton(onClick = { Sharer.present(ctx, listOf(file)) }) { Icon(Icons.Filled.Share, "Share", tint = Theme.accent) }
+        if (file != null) IconButton(onClick = { Sharer.present(ctx, listOf(file)) }) { Icon(Ionicons.Filled.Share, "Share", tint = Theme.accent) }
     }) { pad ->
         if (file == null) {
             Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { T("This file is missing from the app.", Theme.muted) }

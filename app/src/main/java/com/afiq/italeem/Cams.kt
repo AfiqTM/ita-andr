@@ -6,8 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -127,10 +125,10 @@ fun CamsCalculatorCard(courseId: Int) {
     Column(Modifier.fillMaxWidth().glowCard()) {
         Row(Modifier.fillMaxWidth().background(Theme.titleBar).clickable { open = !open }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Filled.Calculate, null, tint = Theme.accent)
+            Icon(Ionicons.Filled.Calculate, null, tint = Theme.accent)
             T("CAMS Calculator", Theme.txt, 15, FontWeight.SemiBold, Modifier.weight(1f))
             if (!open && totalWeight > 0) T("${camsFormat(totalEarned)} / ${camsFormat(totalWeight)}", Theme.muted, 12)
-            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = Theme.accent)
+            Icon(if (open) Ionicons.Filled.ExpandLess else Ionicons.Filled.ExpandMore, null, tint = Theme.accent)
         }
         if (open) Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (groups.isEmpty()) T("Add work (quizzes, assignments, ...) to start.", Theme.muted, 13)
@@ -138,7 +136,7 @@ fun CamsCalculatorCard(courseId: Int) {
             Box {
                 Row(Modifier.clickable { menu = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.AddCircleOutline, null, tint = Theme.accent)
+                    Icon(Ionicons.Filled.AddCircleOutline, null, tint = Theme.accent)
                     T("Add work", Theme.accent)
                 }
                 DropdownMenu(menu, { menu = false }) {
@@ -164,7 +162,7 @@ private fun CamsGroupBox(g: CamsGroup, onChange: (CamsGroup) -> Unit, onDelete: 
             Box {
                 Row(Modifier.clickable { menu = true }, verticalAlignment = Alignment.CenterVertically) {
                     T(g.kind, Theme.accent, 15, FontWeight.SemiBold)
-                    Icon(Icons.Filled.UnfoldMore, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
+                    Icon(Ionicons.Filled.UnfoldMore, null, tint = Theme.accent, modifier = Modifier.size(16.dp))
                 }
                 DropdownMenu(menu, { menu = false }) {
                     CamsGroup.kinds.forEach { k -> DropdownMenuItem({ T(k) }, { onChange(g.copy(kind = k)); menu = false }) }
@@ -174,7 +172,7 @@ private fun CamsGroupBox(g: CamsGroup, onChange: (CamsGroup) -> Unit, onDelete: 
             T("Weight", Theme.muted, 12)
             CamsField(g.weight, "10", 64.dp) { onChange(g.copy(weight = it)) }
             T("%", Theme.muted)
-            Icon(Icons.Filled.Delete, "Delete", tint = Theme.muted, modifier = Modifier.clickable(onClick = onDelete))
+            Icon(Ionicons.Filled.Delete, "Delete", tint = Theme.muted, modifier = Modifier.clickable(onClick = onDelete))
         }
         if (g.kind == "Others") AppField(g.customName, { onChange(g.copy(customName = it)) }, "Name (e.g. Presentation)",
             Modifier.fillMaxWidth(), container = Theme.surface)
@@ -184,7 +182,7 @@ private fun CamsGroupBox(g: CamsGroup, onChange: (CamsGroup) -> Unit, onDelete: 
                 CamsField(e.score, "10", 64.dp) { v -> onChange(g.copy(entries = g.entries.map { if (it.id == e.id) it.copy(score = v) else it })) }
                 T("/", Theme.muted)
                 CamsField(e.outOf, "20", 64.dp) { v -> onChange(g.copy(entries = g.entries.map { if (it.id == e.id) it.copy(outOf = v) else it })) }
-                Icon(Icons.Filled.RemoveCircleOutline, "Remove", tint = Theme.muted,
+                Icon(Ionicons.Filled.RemoveCircleOutline, "Remove", tint = Theme.muted,
                     modifier = Modifier.clickable { onChange(g.copy(entries = g.entries.filter { it.id != e.id })) })
             }
         }

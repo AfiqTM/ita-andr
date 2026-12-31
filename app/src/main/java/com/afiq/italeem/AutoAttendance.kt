@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -375,7 +373,7 @@ fun AutoAttendanceScreen(back: () -> Unit) {
                         if (past.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().clickable { showPast = !showPast }.topLine().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 T("Past subjects (${past.size})", Theme.accent, 14, FontWeight.SemiBold, Modifier.weight(1f))
-                                Icon(if (showPast) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                                Icon(if (showPast) Ionicons.Filled.KeyboardArrowUp else Ionicons.Filled.KeyboardArrowDown, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
                             }
                             if (showPast) past.forEach { AutoAttRow(it, open == it.id) { v -> open = v } }
                         }
@@ -400,14 +398,14 @@ private fun AutoAttRow(c: AutoAttConfig, expanded: Boolean, setOpen: (Int?) -> U
     Column(Modifier.fillMaxWidth().topLine().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth().clickable { if (c.enabled) setOpen(if (expanded) null else c.id) }) {
-            Icon(if (c.enabled) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank, null,
+            Icon(if (c.enabled) Ionicons.Filled.CheckBox else Ionicons.Filled.CheckBoxOutlineBlank, null,
                 tint = if (c.enabled) Theme.accent else Theme.muted,
                 modifier = Modifier.size(26.dp).clickable { AutoAttendance.setEnabled(c.id, !c.enabled); if (!c.enabled) setOpen(c.id) })
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 T(c.name, Theme.txt, 15, FontWeight.SemiBold)
                 T(sub, Theme.muted, 12)
             }
-            if (c.enabled) Icon(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
+            if (c.enabled) Icon(if (expanded) Ionicons.Filled.KeyboardArrowUp else Ionicons.Filled.KeyboardArrowDown, null, tint = Theme.muted, modifier = Modifier.size(18.dp))
         }
         if (c.enabled && expanded) AutoAttDetails(c)
     }
@@ -440,7 +438,7 @@ private fun AutoAttDetails(c: AutoAttConfig) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             T("Window starts", Theme.txt)
             TimeButton(w.first) { v -> AutoAttendance.update(c.id) { it.copy(windowStart = v) } }
-            Icon(Icons.Filled.Shuffle, "Shuffle", tint = Theme.accent, modifier = Modifier.padding(start = 6.dp).size(22.dp).clickable { AutoAttendance.shuffleWindow(c.id) })
+            Icon(Ionicons.Filled.Shuffle, "Shuffle", tint = Theme.accent, modifier = Modifier.padding(start = 6.dp).size(22.dp).clickable { AutoAttendance.shuffleWindow(c.id) })
         }
         T("${AutoAttParse.clock(w.first)} - ${AutoAttParse.clock(w.second)}", Theme.accent, 20, FontWeight.Bold)
         val mine = AutoAttendance.jobs.filter { it.cmid == c.id }
