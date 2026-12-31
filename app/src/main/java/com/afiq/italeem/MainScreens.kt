@@ -384,7 +384,7 @@ fun CourseCard(course: Course) {
                 } else DefaultCover(course)
             }
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                T(if (AppPreferences.preferOldCourseCards) course.fullname.replace("_", " ") else course.cardTitle, Theme.txt, 15, FontWeight.SemiBold)
+                T(if (AppPreferences.preferOldCourseCards) formatSubjectTitle(course.fullname.replace("_", " ")) else course.cardTitle, Theme.txt, 15, FontWeight.SemiBold)
                 val pct = course.completionProgress(IMaluumStore.defaultSchedule?.timetable)
                 pct?.let { p ->
                     val frac = (p / 100).toFloat().coerceIn(0f, 1f)
@@ -689,46 +689,40 @@ fun AlertsScreen(go: Go) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (availableCourses.isNotEmpty() || AppPreferences.mutedCourses.isNotEmpty()) {
                     item {
-                        var courseMenuOpen by remember { mutableStateOf(false) }
                         var mutedMenuOpen by remember { mutableStateOf(false) }
                         Row(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (availableCourses.isNotEmpty()) {
-                                val selected = courseFilter != null
-                                Box {
-                                    Row(
-                                        Modifier
-                                            .clip(CircleShape)
-                                            .background(if (selected) Theme.accent else Theme.surface2)
-                                            .border(1.dp, if (selected) Color.Transparent else Theme.line, CircleShape)
-                                            .clickable { courseMenuOpen = true }
+                                val allOn = courseFilter == null
+                                T(
+                                    "All",
+                                    if (allOn) Theme.onAccent else Theme.txt,
+                                    13,
+                                    FontWeight.SemiBold,
+                                    Modifier.clip(CircleShape)
+                                        .background(if (allOn) Theme.accent else Theme.surface2)
+                                        .clickable { courseFilter = null }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    maxLines = 1
+                                )
+                                availableCourses.forEach { sn ->
+                                    val on = courseFilter == sn
+                                    T(
+                                        sn,
+                                        if (on) Theme.onAccent else Theme.txt,
+                                        13,
+                                        FontWeight.SemiBold,
+                                        Modifier.clip(CircleShape)
+                                            .background(if (on) Theme.accent else Theme.surface2)
+                                            .clickable { courseFilter = if (on) null else sn }
                                             .padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        T(courseFilter ?: "All subjects", if (selected) Theme.onAccent else Theme.txt, 13, FontWeight.SemiBold, maxLines = 1)
-                                        Icon(Icons.Filled.ExpandMore, null, tint = if (selected) Theme.onAccent else Theme.txt, modifier = Modifier.size(16.dp))
-                                    }
-                                    DropdownMenu(expanded = courseMenuOpen, onDismissRequest = { courseMenuOpen = false }) {
-                                        DropdownMenuItem(
-                                            text = { T("All subjects", Theme.txt, 14) },
-                                            trailingIcon = { if (courseFilter == null) Icon(Icons.Filled.Check, null, tint = Theme.accent, modifier = Modifier.size(16.dp)) },
-                                            onClick = { courseFilter = null; courseMenuOpen = false }
-                                        )
-                                        availableCourses.forEach { sn ->
-                                            DropdownMenuItem(
-                                                text = { T(sn, Theme.txt, 14) },
-                                                trailingIcon = { if (courseFilter == sn) Icon(Icons.Filled.Check, null, tint = Theme.accent, modifier = Modifier.size(16.dp)) },
-                                                onClick = { courseFilter = sn; courseMenuOpen = false }
-                                            )
-                                        }
-                                    }
+                                        maxLines = 1
+                                    )
                                 }
                             }
-                            Spacer(Modifier.weight(1f))
                             if (AppPreferences.mutedCourses.isNotEmpty()) {
                                 val mutedList = AppPreferences.mutedCourses.sorted()
                                 Box {
@@ -736,14 +730,13 @@ fun AlertsScreen(go: Go) {
                                         Modifier
                                             .clip(CircleShape)
                                             .background(Theme.surface2)
-                                            .border(1.dp, Theme.line, CircleShape)
                                             .clickable { mutedMenuOpen = true }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Icon(Icons.Filled.NotificationsOff, null, tint = Theme.muted, modifier = Modifier.size(13.dp))
-                                        T("${mutedList.size} muted", Theme.muted, 12, FontWeight.SemiBold)
+                                        T("${mutedList.size} muted", Theme.muted, 12, FontWeight.SemiBold, maxLines = 1)
                                     }
                                     DropdownMenu(expanded = mutedMenuOpen, onDismissRequest = { mutedMenuOpen = false }) {
                                         mutedList.forEach { name ->

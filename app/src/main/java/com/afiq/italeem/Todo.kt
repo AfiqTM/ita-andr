@@ -45,13 +45,80 @@ val Course.isSectionCourse: Boolean get() = fullname.contains("section", ignoreC
 /** "SEM1 BICS 2306 Section 05 Software Engineering" -> "Software Engineering" */
 val Course.subjectName: String get() = cleanSubject(fullname)
 
+private val minorTitleWords = setOf(
+    "a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into",
+    "nor", "of", "on", "or", "per", "the", "to", "with", "via", "vs",
+    "dan", "di", "ke", "untuk", "dalam", "pada", "yang"
+)
+
+private val upperTitleTokens = setOf(
+    "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
+    "IT", "ICT", "CS", "AI", "UI", "UX", "OS", "DB", "DBMS", "SQL",
+    "HTML", "CSS", "XML", "JSON", "API", "HTTP", "TCP", "IP", "LAN", "WAN",
+    "HCI", "OOP", "UML", "DSA", "CAM", "CAMS", "IIUM", "KICT", "MPU",
+    "UNGS", "CCUB", "BICS", "BIIT", "INFO", "CSC", "LQAD", "LEED", "EAW", "EAP"
+)
+
+private val courseCodeTokenRe = Regex("^[A-Za-z]{2,6}\\d{3,4}[A-Za-z]?$")
+private val semTokenRe = Regex("^SEM\\d+$", RegexOption.IGNORE_CASE)
+
+/** Formats subject names in smart Title Case (e.g. "ENGLISH FOR ACADEMIC" -> "English for Academic"). */
+fun formatSubjectTitle(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return raw
+
+    fun formatPart(part: String, forceCap: Boolean): String {
+        if (part.isEmpty()) return part
+        val lead = part.takeWhile { !it.isLetterOrDigit() }
+        val tail = part.takeLastWhile { !it.isLetterOrDigit() }
+        val core = if (lead.length + tail.length >= part.length) return part
+                   else part.substring(lead.length, part.length - tail.length)
+        if (core.isEmpty()) return part
+
+        val upper = core.uppercase(Locale.US)
+        val lower = core.lowercase(Locale.US)
+        val hasUpper = core.any { it.isUpperCase() }
+        val hasLower = core.any { it.isLowerCase() }
+
+        val formatted = when {
+            courseCodeTokenRe.matches(core) || semTokenRe.matches(core) -> upper
+            upper in upperTitleTokens -> upper
+            hasUpper && hasLower -> core // preserve intentional mixed-case (e.g. iTa'leem, IoT, macOS)
+            !forceCap && lower in minorTitleWords -> lower
+            else -> lower.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
+        }
+        return lead + formatted + tail
+    }
+
+    val words = trimmed.split(Regex("\\s+"))
+    return words.mapIndexed { idx, w ->
+        val prev = words.getOrNull(idx - 1)
+        val afterPunct = prev != null && (prev.endsWith(":") || prev.endsWith("-") || prev.endsWith("/") || prev.endsWith("\u2013") || prev.endsWith("\u2014"))
+        val forceCap = idx == 0 || idx == words.lastIndex || afterPunct || w.startsWith("(")
+        // Format sub-parts split by '-' or '/' (e.g. OBJECT-ORIENTED, TCP/IP, UI/UX)
+        val sb = StringBuilder()
+        var i = 0
+        var firstPart = true
+        while (i < w.length) {
+            val start = i
+            while (i < w.length && w[i] != '-' && w[i] != '/') i++
+            if (i > start) {
+                sb.append(formatPart(w.substring(start, i), forceCap = if (firstPart) forceCap else true))
+                firstPart = false
+            }
+            if (i < w.length) { sb.append(w[i]); i++ }
+        }
+        sb.toString()
+    }.joinToString(" ")
+}
+
 fun cleanSubject(s: String): String {
     var t = s.replace(Regex("\\b(?:section|sec)\\s*\\d*\\b", RegexOption.IGNORE_CASE), "")
     t = t.replace(Regex("^\\s*(SEM\\s*\\d+\\s+)?[A-Z]{2,6}\\s*\\d{3,4}\\b"), "")
     t = t.replace(Regex("\\bSEM\\s*\\d+\\b", RegexOption.IGNORE_CASE), "")
     t = t.replace(Regex("\\s{2,}"), " ")
     t = t.trim { it.isWhitespace() || it in "-\u2013\u2014:,|()" }
-    return t.ifEmpty { s }
+    return formatSubjectTitle(t.ifEmpty { s })
 }
 
 /** The user's current "Section" courses, loaded once and shared (used by the subject pickers). */

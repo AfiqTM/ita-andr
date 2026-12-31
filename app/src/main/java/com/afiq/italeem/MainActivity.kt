@@ -141,12 +141,21 @@ private fun TabGlyph(tab: Tab, tint: Color, label: String) {
             val u = size.width / 24f
             when (tab) {
                 Tab.COURSES -> {
-                    // three solid books, the right one leaning
-                    val r = CornerRadius(1.2f * u)
-                    drawRoundRect(tint, Offset(3f * u, 4f * u), Size(4.4f * u, 16f * u), r)
-                    drawRoundRect(tint, Offset(8.6f * u, 4f * u), Size(4.4f * u, 16f * u), r)
-                    rotate(15f, pivot = Offset(14.4f * u, 20f * u)) {
-                        drawRoundRect(tint, Offset(14.4f * u, 4.4f * u), Size(4.4f * u, 15.6f * u), r)
+                    // iOS SF Symbol books.vertical.fill: 3 solid spines with clear horizontal bands, right book leaning
+                    val r = CornerRadius(1.0f * u)
+                    // Book 1 (left, vertical, medium)
+                    drawRoundRect(tint, Offset(2.4f * u, 5.2f * u), Size(4.4f * u, 15.6f * u), r)
+                    drawRect(Color.Black, Offset(2.4f * u, 8.0f * u), Size(4.4f * u, 1.15f * u), blendMode = BlendMode.Clear)
+                    drawRect(Color.Black, Offset(2.4f * u, 17.6f * u), Size(4.4f * u, 1.15f * u), blendMode = BlendMode.Clear)
+                    // Book 2 (middle, vertical, taller)
+                    drawRoundRect(tint, Offset(8.0f * u, 3.0f * u), Size(4.6f * u, 17.8f * u), r)
+                    drawRect(Color.Black, Offset(8.0f * u, 6.0f * u), Size(4.6f * u, 1.15f * u), blendMode = BlendMode.Clear)
+                    drawRect(Color.Black, Offset(8.0f * u, 17.6f * u), Size(4.6f * u, 1.15f * u), blendMode = BlendMode.Clear)
+                    // Book 3 (right, leaning against middle book)
+                    rotate(-14f, pivot = Offset(13.8f * u, 4.6f * u)) {
+                        drawRoundRect(tint, Offset(13.8f * u, 4.6f * u), Size(4.4f * u, 16.0f * u), r)
+                        drawRect(Color.Black, Offset(13.8f * u, 7.4f * u), Size(4.4f * u, 1.15f * u), blendMode = BlendMode.Clear)
+                        drawRect(Color.Black, Offset(13.8f * u, 17.4f * u), Size(4.4f * u, 1.15f * u), blendMode = BlendMode.Clear)
                     }
                 }
                 Tab.ASSIGNMENTS -> {

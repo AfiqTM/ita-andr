@@ -413,7 +413,7 @@ fun NoticeboardScreen(go: Go) {
                         )
                         app.courses.courses.forEach { c ->
                             DropdownMenuItem(
-                                text = { T(c.fullname, if (courseFilter == c.id) Theme.accent else Theme.txt, 14, maxLines = 1) },
+                                text = { T(c.subjectName, if (courseFilter == c.id) Theme.accent else Theme.txt, 14, maxLines = 1) },
                                 onClick = { courseFilter = c.id; courseMenuOpen = false }
                             )
                         }
@@ -486,9 +486,8 @@ private fun FilterPill(title: String, kind: DailyKind?, on: Boolean, onClick: ()
         Modifier
             .clip(CircleShape)
             .background(bg)
-            .border(1.dp, if (on) Theme.accent else Theme.line, CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {

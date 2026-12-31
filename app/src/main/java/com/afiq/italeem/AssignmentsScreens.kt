@@ -203,7 +203,7 @@ class AssignmentsModel {
             val cl = MoodleAPI.call<CourseList>("core_course_get_enrolled_courses_by_timeline_classification", args("inprogress"))
             val past = tryOrNull { MoodleAPI.call<CourseList>("core_course_get_enrolled_courses_by_timeline_classification", args("past")) }
             val courses = (cl.courses + (past?.courses ?: emptyList())).distinctBy { it.id }
-            val names = courses.associate { it.id to it.fullname }
+            val names = courses.associate { it.id to it.subjectName }
             if (courses.isEmpty()) { items = emptyList(); loading = false; return }
 
             val r = MoodleAPI.call<AssignResp>("mod_assign_get_assignments", mapOf("courseids" to courses.map { it.id }))

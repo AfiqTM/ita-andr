@@ -780,7 +780,7 @@ object IMaluumClient {
             val code = subj["code"].str().trim()
             if (code.isEmpty()) return@forEach
             val sect = subj["sect"].str().trim().toIntOrNull() ?: 0
-            val title = subj["title"].str().trim().ifEmpty { code }
+            val title = formatSubjectTitle(subj["title"].str().trim().ifEmpty { code })
             val credit = subj["chr"].str().trim().toDoubleOrNull() ?: 0.0
             (subj["schedule"] as? JsonArray)?.forEach { sl ->
                 val slot = sl as? JsonObject ?: return@forEach
@@ -923,7 +923,7 @@ object IMaluumClient {
         } ?: emptyList()
         val subjects = (data["subjects"] as? JsonArray)?.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
-            IMaluumResultSubject(o["code"].str(), o["title"].str(), o["grade"].str(), o["chr"].str())
+            IMaluumResultSubject(o["code"].str(), formatSubjectTitle(o["title"].str()), o["grade"].str(), o["chr"].str())
         } ?: emptyList()
         val cgpaArr = data["cgpa"] as? JsonArray
         val summary = (cgpaArr?.firstOrNull() as? JsonObject)?.let { c ->
