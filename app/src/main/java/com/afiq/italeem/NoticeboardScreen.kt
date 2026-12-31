@@ -450,7 +450,7 @@ fun NoticeboardScreen(go: Go) {
             // Grouped Day Cards
             if (groups.isEmpty()) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 36.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -463,6 +463,23 @@ fun NoticeboardScreen(go: Go) {
                         "Cancelled, online, or moved classes from announcements or screenshots show up here.",
                         Theme.muted, 13, align = TextAlign.Center
                     )
+                    if (tabMode == 0) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp)
+                                .glowCard(14.dp)
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            T("For Samsung Devices", Theme.accent, 13, FontWeight.SemiBold)
+                            T("Open Modes and Routines \u2192 Routines \u2192 create a Manual Routine:", Theme.txt, 12)
+                            T("\u2022 If: Start manually", Theme.muted, 12)
+                            T("\u2022 Then: Take screenshot \u2192 Wait 1 second \u2192 Open app \u2192 iTa'leem (Capture to Noticeboard)", Theme.muted, 12)
+                            T("Install Good Lock (Galaxy Store) \u2192 RegiStar \u2192 Back-Tap action \u2192 Double Tap \u2192 set it to run that Routine.", Theme.muted, 12)
+                            T("(Optional: you can also bind RegiStar \u2192 Side-Key press & hold to the same Routine if you prefer a physical button over back-tap.)", Theme.muted, 11)
+                        }
+                    }
                 }
             } else {
                 groups.forEach { (title, items) ->

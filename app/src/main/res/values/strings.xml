@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">iTa\'leem</string>
     <string name="widget_description">The highest attendance you can still reach in each subject.</string>
+    <string name="shortcut_capture_short">Capture notice</string>
+    <string name="shortcut_capture_long">Capture to Noticeboard</string>
 </resources>
