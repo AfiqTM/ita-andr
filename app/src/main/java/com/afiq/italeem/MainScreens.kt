@@ -580,7 +580,8 @@ fun DefaultCover(course: Course) {
 // Unread-notification count shown on the Alerts tab icon
 class NotifBadgeModel {
     var count by mutableIntStateOf(0)
-    fun reset() { count = 0 }
+    var cachedItems by mutableStateOf<List<Notif>>(emptyList())
+    fun reset() { count = 0; cachedItems = emptyList() }
 
     suspend fun refresh(uid: Int) {
         AppPreferences.loadIfNeeded()
@@ -591,6 +592,7 @@ class NotifBadgeModel {
         if (dedupe || stack || muted.isNotEmpty()) {
             tryOrNull { MoodleAPI.call<NotifResp>("message_popup_get_popup_notifications", mapOf("useridto" to uid)) }
                 ?.let { r ->
+                    cachedItems = r.notifications
                     val filtered = r.notifications.filter { n ->
                         muted.none { m -> AlertsFilter.matchesSubject(n, m, CourseCatalog.courses) }
                     }
@@ -629,12 +631,12 @@ fun AlertsScreen(go: Go) {
         CourseCatalog.loadIfNeeded()
         if (app.courses.allCourses.isEmpty()) app.courses.loadAll()
     }
-    var items by remember { mutableStateOf<List<Notif>>(emptyList()) }
+    var items by remember { mutableStateOf(badge.cachedItems) }
     val readIds = remember { mutableStateListOf<Int>() }
     val expandedGroups = remember { mutableStateListOf<String>() }
     var onlyUnread by remember { mutableStateOf(false) }
     var courseFilter by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(badge.cachedItems.isEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -656,7 +658,9 @@ fun AlertsScreen(go: Go) {
     suspend fun load() {
         if (app.site?.userid == null) { loading = false; return }
         try {
-            items = MoodleAPI.call<NotifResp>("message_popup_get_popup_notifications", mapOf("useridto" to uid)).notifications
+            val loaded = MoodleAPI.call<NotifResp>("message_popup_get_popup_notifications", mapOf("useridto" to uid)).notifications
+            items = loaded
+            badge.cachedItems = loaded
             loading = false
             badge.refresh(uid)
             if (AppPreferences.autoReadAlerts && items.any { it.read != true }) {
@@ -775,7 +779,9 @@ fun AlertsScreen(go: Go) {
                     val r = g.allItems.all { isRead(it) }
                     val isExpanded = g.id in expandedGroups
                     var cardMenu by remember { mutableStateOf(false) }
-                    val matchedCourse = knownCourses.firstOrNull { AlertsFilter.matchesCourse(n, it) }?.subjectName
+                    val matchedCourse = remember(n.id, knownCourses.size) {
+                        knownCourses.firstOrNull { AlertsFilter.matchesCourse(n, it) }?.subjectName
+                    }
                     Box {
                         Column(Modifier.fillMaxWidth().glowCard()) {
                             Column(
