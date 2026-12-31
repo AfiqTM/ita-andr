@@ -483,7 +483,8 @@ fun NoticeboardScreen(go: Go) {
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 16.dp + LocalTabBarInset.current),
+                        .navigationBarsPadding()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     T("For Samsung Devices", Theme.accent, 13, FontWeight.SemiBold)
