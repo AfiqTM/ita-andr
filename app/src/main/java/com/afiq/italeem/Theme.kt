@@ -676,8 +676,13 @@ fun T(
     // natural line height for one line, a relaxed 1.28 for paragraphs (Material's default was 24sp for everything)
     val lh = if (maxLines != 1 && size >= 14) (fontPx * 1.28f).sp else androidx.compose.ui.unit.TextUnit.Unspecified
     val base = if (shadow != null) LocalTextStyle.current.copy(shadow = shadow) else LocalTextStyle.current
-    val style = base.copy(lineHeight = lh, letterSpacing = if (fam === RocksFamily) 0.9.sp else 0.sp)
-    val common = Triple(text.decodedEntities, fontPx.sp, if (fam === RocksFamily) 0.9.sp else 0.sp)
+    val ls = when {
+        fam === RocksFamily -> 0.9.sp
+        fam === SfTextFamily || fam === SfDisplayFamily -> (-0.25).sp
+        else -> 0.sp
+    }
+    val style = base.copy(lineHeight = lh, letterSpacing = ls)
+    val common = Triple(text.decodedEntities, fontPx.sp, ls)
     val shown = rich ?: if (!clip && common.first.hasLink) common.first.linkified(linkColor ?: Theme.accent) else null
     if (shown != null) Text(
         shown, color = color, fontSize = common.second, fontWeight = weight, modifier = modifier,
