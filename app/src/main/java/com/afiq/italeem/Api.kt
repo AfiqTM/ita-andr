@@ -259,6 +259,7 @@ object MoodleAPI {
         return try {
             val r: AutoKey = call("tool_mobile_get_autologin_key", mapOf("privatetoken" to pt))
             lastAutologin = System.currentTimeMillis()
+            IIUMLoginStore.recordLog("iTa'leem", "Auto sign-in", true)
             Uri.parse(r.autologinurl).buildUpon().clearQuery()
                 .appendQueryParameter("userid", userid.toString())
                 .appendQueryParameter("key", r.key)
@@ -272,6 +273,7 @@ object MoodleAPI {
             if (msg.contains("cooldown") || msg.contains("minute") || msg.contains("wait") || msg.contains("too many")) {
                 lastAutologin = System.currentTimeMillis()
             }
+            IIUMLoginStore.recordLog("iTa'leem", "Auto sign-in failed", false)
             DebugLog.add("autologin: key request failed: ${e.message}")
             target
         }

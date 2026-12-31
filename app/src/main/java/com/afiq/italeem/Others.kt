@@ -104,8 +104,14 @@ fun OthersScreen(go: Go) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OtherSection("App Preferences")
                 Column(Modifier.fillMaxWidth().glowCard()) {
-                    OtherRow({ OtherIcon(Icons.Outlined.Link) }, "Link iMa'luum Account",
-                        if (IMaluumStore.isLinked) "Linked · ${IMaluumStore.linkedMatric}" else "Timetable, CAMs, Final Exam, Result, MyMahallah & Finance") { go(IMaluumLinkRoute) }
+                    LaunchedEffect(Unit) { IIUMLoginStore.loadIfNeeded() }
+                    val iiumSub = when {
+                        IIUMLoginStore.italeemEnabled && IMaluumStore.isLinked -> "iTa'leem & iMa'luum linked"
+                        IMaluumStore.isLinked -> "iMa'luum linked · ${IMaluumStore.linkedMatric}"
+                        IIUMLoginStore.italeemEnabled -> "iTa'leem saved · ${IIUMLoginStore.italeemMatric}"
+                        else -> "iTa'leem auto sign-in & iMa'luum widgets"
+                    }
+                    OtherRow({ OtherIcon(Icons.Outlined.Link) }, "Link IIUM Accounts", iiumSub) { go(IMaluumLinkRoute) }
                     OtherRow({ OtherIcon(Icons.Outlined.Palette) }, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
                     OtherRow({ OtherIcon(Icons.Outlined.Tune) }, "Preferences", "Alerts & reading options") { go(PreferencesRoute) }
                     OtherRow({ OtherIcon(Icons.Outlined.CloudDownload) }, "Offline support",

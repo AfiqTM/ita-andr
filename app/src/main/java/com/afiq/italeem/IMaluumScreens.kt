@@ -121,7 +121,7 @@ private fun IMaluumEmptyCard(icon: androidx.compose.ui.graphics.vector.ImageVect
 
 @Composable
 fun IMaluumLinkScreen(onBack: () -> Unit) {
-    LaunchedEffect(Unit) { IMaluumStore.loadIfNeeded() }
+    LaunchedEffect(Unit) { IMaluumStore.loadIfNeeded(); IIUMLoginStore.loadIfNeeded() }
     val scope = rememberCoroutineScope()
     val savedCreds = remember(IMaluumStore.mode, IMaluumStore.lastSyncMillis) { IMaluumStore.loadCredentials() }
     var chosenMode by remember { mutableStateOf(if (IMaluumStore.mode == IMaluumMode.ONE_TIME) IMaluumMode.ONE_TIME else IMaluumMode.AUTO_LOGIN) }
@@ -133,6 +133,21 @@ fun IMaluumLinkScreen(onBack: () -> Unit) {
     var statusText by remember { mutableStateOf<String?>(null) }
     var statusError by remember { mutableStateOf(false) }
     var confirmUnlink by remember { mutableStateOf(false) }
+
+    // iTa'leem saved login + Authenticator state
+    var editingItaleem by remember { mutableStateOf(false) }
+    var itMatric by remember { mutableStateOf(IIUMLoginStore.italeemMatric.ifEmpty { IMaluumStore.linkedMatric }) }
+    var itPass by remember { mutableStateOf("") }
+    var itTotp by remember { mutableStateOf("") }
+    var itStatus by remember { mutableStateOf<String?>(null) }
+    var itStatusErr by remember { mutableStateOf(false) }
+    var totpTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(IIUMLoginStore.hasTotpSecret, IIUMLoginStore.italeemEnabled) {
+        while (IIUMLoginStore.hasTotpSecret && IIUMLoginStore.italeemEnabled) {
+            totpTick = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
 
     val usingSavedAuto = chosenMode == IMaluumMode.AUTO_LOGIN && savedCreds != null && !useCustomCreds
     val canSubmit = usingSavedAuto || (matric.trim().isNotEmpty() && password.isNotEmpty())
@@ -165,7 +180,7 @@ fun IMaluumLinkScreen(onBack: () -> Unit) {
         busy = false
     }
 
-    DetailScaffold("Link iMa'luum Account", onBack) { pad ->
+    DetailScaffold("Link IIUM Accounts", onBack) { pad ->
         Column(
             Modifier
                 .padding(pad)
@@ -174,13 +189,133 @@ fun IMaluumLinkScreen(onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            // Card 1: iTa'leem Saved Login (with optional Authenticator / TOTP)
+            Column(
+                Modifier.fillMaxWidth().glowCard(14.dp).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    T("ITA'LEEM", Theme.muted, 12, FontWeight.SemiBold)
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .background((if (IIUMLoginStore.italeemEnabled) Theme.accent else Theme.muted).copy(alpha = 0.16f))
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        T(
+                            if (IIUMLoginStore.italeemEnabled) "Saved" else "Off",
+                            if (IIUMLoginStore.italeemEnabled) Theme.accent else Theme.muted,
+                            11, FontWeight.SemiBold
+                        )
+                    }
+                }
+                T(
+                    "Certain features like Auto Attendance, Quiz, Group Selection, and in-app pages require frequent iTa'leem sign-ins. Saving your IIUM login and Microsoft Authenticator setup key locally in encrypted storage lets the app re-authenticate automatically.",
+                    Theme.muted, 12
+                )
+
+                if (IIUMLoginStore.italeemEnabled && !editingItaleem) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        T("Saved · Auto sign-in", Theme.txt, 16, FontWeight.SemiBold)
+                        T("Matric no. ${IIUMLoginStore.italeemMatric}", Theme.accent, 12)
+                        IIUMLoginStore.italeemLastLoginMillis?.let {
+                            T("Last sign-in ${formatUpdated(it)}", Theme.muted, 11)
+                        }
+                    }
+                    if (IIUMLoginStore.hasTotpSecret) {
+                        val otp = remember(totpTick) { IIUMLoginStore.currentTotpCode(totpTick) }
+                        if (otp != null) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Theme.surface2)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    T("Authenticator code", Theme.muted, 11)
+                                    T("${otp.first.take(3)} ${otp.first.drop(3)}", Theme.accent, 18, FontWeight.Bold)
+                                }
+                                T("${otp.second}s", Theme.muted, 12, FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Theme.surface2)
+                                .border(1.dp, Theme.line, CircleShape)
+                                .clickable {
+                                    itMatric = IIUMLoginStore.italeemMatric
+                                    itPass = ""
+                                    itTotp = ""
+                                    editingItaleem = true
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            T("Edit", Theme.accent, 12, FontWeight.SemiBold)
+                        }
+                        Box(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Theme.surface2)
+                                .border(1.dp, Theme.line, CircleShape)
+                                .clickable {
+                                    IIUMLoginStore.clearItaleemCredentials()
+                                    itStatusErr = false
+                                    itStatus = "iTa'leem saved login removed."
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            T("Remove", Tone.red, 12, FontWeight.SemiBold)
+                        }
+                    }
+                } else {
+                    AppField(itMatric, { itMatric = it }, "Matric no.", modifier = Modifier.fillMaxWidth(), container = Theme.surface2)
+                    AppField(itPass, { itPass = it }, "Password", modifier = Modifier.fillMaxWidth(), password = true, container = Theme.surface2)
+                    AppField(itTotp, { itTotp = it }, "Authenticator setup key (optional)", modifier = Modifier.fillMaxWidth(), container = Theme.surface2)
+                    AccentButton(
+                        text = "Save iTa'leem Login",
+                        enabled = itMatric.trim().isNotEmpty() && itPass.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val cleaned = if (itTotp.isNotBlank()) IIUMLoginStore.extractBase32Secret(itTotp) else ""
+                        if (itTotp.isNotBlank() && cleaned.length < 8) {
+                            itStatusErr = true
+                            itStatus = "That Authenticator setup key looks invalid. Paste the Base32 key or otpauth:// URI."
+                        } else {
+                            IIUMLoginStore.saveItaleemCredentials(itMatric, itPass, itTotp)
+                            itPass = ""
+                            itTotp = ""
+                            editingItaleem = false
+                            itStatusErr = false
+                            itStatus = "iTa'leem login saved securely on this phone."
+                        }
+                    }
+                    if (editingItaleem && IIUMLoginStore.italeemEnabled) {
+                        T(
+                            "Cancel", Theme.muted, 12, FontWeight.SemiBold,
+                            modifier = Modifier.fillMaxWidth().clickable { editingItaleem = false; itPass = ""; itTotp = "" },
+                            align = TextAlign.Center
+                        )
+                    }
+                }
+
+                itStatus?.let {
+                    T(it, if (itStatusErr) Tone.red else Theme.accent, 12)
+                }
+            }
+
             if (IMaluumStore.isLinked && !editingCreds) {
                 // Compact Linked card
                 Column(
                     Modifier.fillMaxWidth().glowCard(14.dp).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    T("IIUM ACCOUNT", Theme.muted, 12, FontWeight.SemiBold)
+                    T("IMA'LUUM", Theme.muted, 12, FontWeight.SemiBold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             T(
@@ -298,7 +433,7 @@ fun IMaluumLinkScreen(onBack: () -> Unit) {
                     Modifier.fillMaxWidth().glowCard(14.dp).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    T("IIUM ACCOUNT", Theme.muted, 12, FontWeight.SemiBold)
+                    T("IMA'LUUM", Theme.muted, 12, FontWeight.SemiBold)
                     if (usingSavedAuto && savedCreds != null) {
                         Row(
                             Modifier
@@ -354,6 +489,53 @@ fun IMaluumLinkScreen(onBack: () -> Unit) {
                         "iMa'luum and iTa'leem share the same IIUM account. Your password is stored only in encrypted device storage when Save login locally is selected.",
                         Theme.muted, 12
                     )
+                }
+            }
+
+            // Card 3: Recent Logins (last 6)
+            Column(
+                Modifier.fillMaxWidth().glowCard(14.dp).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    T("RECENT LOGINS", Theme.muted, 12, FontWeight.SemiBold)
+                    if (IIUMLoginStore.logs.isNotEmpty()) {
+                        T(
+                            "Clear", Theme.accent, 12, FontWeight.SemiBold,
+                            modifier = Modifier.clickable { IIUMLoginStore.clearLogs() }
+                        )
+                    } else {
+                        T("Last 6", Theme.muted, 11)
+                    }
+                }
+                val recentLogs = IIUMLoginStore.logs.take(6)
+                if (recentLogs.isEmpty()) {
+                    T("No recent logins yet. Sign-ins for iTa'leem and iMa'luum will appear here.", Theme.muted, 12)
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        recentLogs.forEachIndexed { idx, entry ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(if (idx < recentLogs.lastIndex) Modifier.bottomLine() else Modifier)
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (entry.ok) Tone.green else Tone.red)
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    T(entry.service, Theme.txt, 14, FontWeight.SemiBold)
+                                    T(entry.detail, Theme.muted, 12)
+                                }
+                                T(IIUMLoginStore.formatLogTime(entry.atMillis), Theme.muted, 11)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -543,7 +725,7 @@ fun IMaluumTimetableScreen(onBack: () -> Unit, go: Go) {
                         else "Link your iMa'luum account in Others to view your timetable."
                     )
                     if (!IMaluumStore.isLinked) {
-                        AccentButton("Link iMa'luum Account", modifier = Modifier.fillMaxWidth()) { go(IMaluumLinkRoute) }
+                        AccentButton("Link IIUM Accounts", modifier = Modifier.fillMaxWidth()) { go(IMaluumLinkRoute) }
                     }
                 }
             }

@@ -538,16 +538,27 @@ object IMaluumClient {
         }
         if (finalUrl.contains("imaluum.iium.edu.my") && !isLoginLanding(finalUrl, finalHtml)) {
             isAuthenticated = true
+            IIUMLoginStore.recordLog(
+                "iMa'luum",
+                if (IMaluumStore.mode == IMaluumMode.AUTO_LOGIN) "Auto sign-in" else "One-time sign-in",
+                true
+            )
             return@withContext
         }
         if (finalUrl.contains("cas.iium.edu.my")) {
             val lower = finalHtml.lowercase()
             if (listOf("invalid", "incorrect", "wrong", "failed", "bad credentials").any { lower.contains(it) }) {
-                throw IMaluumException("IIUM rejected the matric no. or password.", isBadCreds = true)
+                val msg = "IIUM rejected the matric no. or password."
+                IIUMLoginStore.recordLog("iMa'luum", msg, false)
+                throw IMaluumException(msg, isBadCreds = true)
             }
-            throw IMaluumException("iMa'luum sign-in didn't complete.")
+            val msg = "iMa'luum sign-in didn't complete."
+            IIUMLoginStore.recordLog("iMa'luum", msg, false)
+            throw IMaluumException(msg)
         }
-        throw IMaluumException("Unexpected response from iMa'luum.")
+        val msg = "Unexpected response from iMa'luum."
+        IIUMLoginStore.recordLog("iMa'luum", msg, false)
+        throw IMaluumException(msg)
     }
 
     private suspend fun ensureSession(force: Boolean = false) = loginMutex.withLock {
