@@ -353,11 +353,36 @@ private fun dropUnrenderable(s: String): String {
     return out.toString()
 }
 
+private val htmlTagRe = Regex("<[a-z/][^>]*>", RegexOption.IGNORE_CASE)
+private val brTagRe = Regex("[ \\t\\r\\n]*<br\\s*/?>[ \\t\\r\\n]*", RegexOption.IGNORE_CASE)
+private val paraCloseRe = Regex("[ \\t\\r\\n]*</(?:p|h[1-6]|blockquote)>[ \\t\\r\\n]*", RegexOption.IGNORE_CASE)
+private val lineCloseRe = Regex("[ \\t\\r\\n]*</(?:div|li|tr)>[ \\t\\r\\n]*", RegexOption.IGNORE_CASE)
+private val blockOpenRe = Regex("<(?:p|div|li|ul|ol|h[1-6]|blockquote|tr)(?:\\s[^>]*)?>[ \\t\\r\\n]*", RegexOption.IGNORE_CASE)
+private val trailSpaceBeforeNlRe = Regex("[ \\t\\u00A0]+(?=\\n)")
+private val blankLineSpaceRe = Regex("(?<=\\n)[ \\t\\u00A0]+(?=\\n)")
+private val multiNlRe = Regex("\\n{3,}")
+
+private fun normalizeHtmlBlocks(s: String): String {
+    var out = s.replace("\r\n", "\n").replace("\r", "\n")
+    if (htmlTagRe.containsMatchIn(out)) {
+        out = out
+            .replace(brTagRe, "\n")
+            .replace(paraCloseRe, "\n\n")
+            .replace(lineCloseRe, "\n")
+            .replace(blockOpenRe, "")
+    }
+    return out
+}
+
+private fun collapseBlankLines(s: String): String =
+    s.replace(trailSpaceBeforeNlRe, "")
+        .replace(blankLineSpaceRe, "")
+        .replace(multiNlRe, "\n\n")
+
 val String.plainText: String
     get() {
-        var s = replace(Regex("<br\\s*/?>|</p>|</div>|</li>", RegexOption.IGNORE_CASE), "\n")
-        s = s.replace(Regex("<[^>]+>"), "")
-        return s.decodedEntities.trim()
+        val s = normalizeHtmlBlocks(this).replace(Regex("<[^>]+>"), "").decodedEntities
+        return collapseBlankLines(s).trim()
     }
 
 
@@ -394,22 +419,38 @@ val String.hasLink: Boolean get() = contains("http", true) || contains("www.", t
 /** Moodle HTML -> text that keeps links: <a href> anchors become clickable (even when the label is not the URL),
  *  and bare URLs in the remaining text are linkified too. */
 fun String.richHtml(color: Color): AnnotatedString {
-    val br = Regex("<br\\s*/?>|</p>|</div>|</li>", RegexOption.IGNORE_CASE)
-    fun strip(t: String) = t.replace(br, "\n").replace(Regex("<[^>]+>"), "").decodedEntities
-    val src = this
+    fun strip(t: String) = collapseBlankLines(t.replace(Regex("<[^>]+>"), "").decodedEntities)
+    val src = normalizeHtmlBlocks(this)
+    var trailingNls = 0
+    fun trackTrailing(t: String) {
+        if (t.isEmpty()) return
+        var c = 0
+        var i = t.length - 1
+        while (i >= 0 && t[i] == '\n') { c++; i-- }
+        trailingNls = if (i < 0) (trailingNls + c).coerceAtMost(2) else c.coerceAtMost(2)
+    }
+    fun clampLeading(t: String): String {
+        val allowed = (2 - trailingNls).coerceAtLeast(0)
+        var n = 0
+        while (n < t.length && t[n] == '\n') n++
+        return if (n > allowed) t.substring(n - allowed) else t
+    }
     val out = buildAnnotatedString {
         var last = 0
         for (m in anchorRe.findAll(src)) {
-            val before = strip(src.substring(last, m.range.first))
+            val before = clampLeading(strip(src.substring(last, m.range.first)))
             appendLinked(before, color)
+            trackTrailing(before)
             val href = m.groupValues[1].decodedEntities.trim()
             val label = strip(m.groupValues[2]).trim().ifEmpty { href }
             if (href.startsWith("http", true) || href.startsWith("www.", true) || href.startsWith("mailto:", true))
                 withLink(LinkAnnotation.Url(normUrl(href), linkStyle(color))) { append(label) }
             else append(label)
+            trackTrailing(label)
             last = m.range.last + 1
         }
-        appendLinked(strip(src.substring(last)), color)
+        val after = clampLeading(strip(src.substring(last)))
+        appendLinked(after, color)
     }
     return out.trim()
 }
