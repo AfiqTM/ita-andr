@@ -35,9 +35,6 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
         if (loggedIn) viewModelScope.launch { refreshSite() }
     }
 
-    private fun isBlockedAfiq(info: SiteInfo?): Boolean =
-        info?.fullname?.let { it.contains("2510413") || it.contains("AFIQ", ignoreCase = true) } == true
-
     suspend fun signIn(s: Session) {
         if (!ServerGate.verifySignature(ctxApp)) {
             throw APIError("This app copy has been modified and cannot sign in.")
@@ -46,9 +43,6 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
         MoodleAPI.privateToken = s.privateToken
         try {
             val info = MoodleAPI.siteInfo()
-            if (isBlockedAfiq(info)) {
-                throw APIError("Your name is not allowed to use the app")
-            }
             when (val gate = ServerGate.verify(s.token)) {
                 is ServerGate.Result.Allowed -> Unit
                 is ServerGate.Result.Denied -> throw APIError(gate.message)
@@ -83,13 +77,6 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
         } catch (e: APIError) {
             if (e.isAuth) { signOut(); return }
         } catch (e: Exception) { /* offline: keep cached session */ }
-
-        // Block Afiq in this build (both freshly loaded and cached site info).
-        if (isBlockedAfiq(site)) {
-            signOut()
-            loginError = "Your name is not allowed to use the app"
-            return
-        }
 
         // Background allowlist re-check: ONLY sign out on explicit 403 Denied.
         // Network errors / server downtime keep the user logged in.
