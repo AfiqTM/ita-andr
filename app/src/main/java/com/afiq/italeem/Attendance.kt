@@ -629,26 +629,16 @@ fun AttendanceScreen(
     LaunchedEffect(Unit) { loadSummary() }
 
     DetailScaffold(name, onBack) { pad ->
-        Refreshable(onRefresh = { loadSummary() }, modifier = Modifier.padding(pad).fillMaxSize()) {
-            val s = summary
-            val shown = (s?.records ?: emptyList()).filter { kindFilter == null || it.kind == kindFilter }
-                .let { if (reversed) it.reversed() else it }
-            LazyColumn(
-                Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                toast?.let { (msg, ok) -> item {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background((if (ok) Tone.green else Tone.amber).copy(alpha = 0.16f))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        T(msg, if (ok) Tone.green else Tone.amber, 13, FontWeight.SemiBold)
-                    }
-                } }
-                if (submitLinks.isNotEmpty()) item {
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            Refreshable(onRefresh = { loadSummary() }, modifier = Modifier.fillMaxSize()) {
+                val s = summary
+                val shown = (s?.records ?: emptyList()).filter { kindFilter == null || it.kind == kindFilter }
+                    .let { if (reversed) it.reversed() else it }
+                LazyColumn(
+                    Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    if (submitLinks.isNotEmpty()) item {
                     Column(Modifier.fillMaxWidth().glowCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         submitLinks.forEach { (linkUrl, linkLabel) ->
                             AccentButton(
@@ -720,6 +710,38 @@ fun AttendanceScreen(
                 item {
                     T("Open full report on website", Theme.accent, 15,
                         modifier = Modifier.clickable { openWeb(url.ifEmpty { Site.URL }, name) }.padding(vertical = 4.dp))
+                }
+            }
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = toast != null,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it },
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it },
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(vertical = 6.dp)
+            ) {
+                val pair = toast
+                if (pair != null) {
+                    val (msg, ok) = pair
+                    val col = if (ok) Tone.green else Tone.amber
+                    Box(Modifier.fillMaxWidth(), Alignment.Center) {
+                        Row(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Theme.surface2)
+                                .border(1.dp, Theme.line, CircleShape)
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                if (ok) Ionicons.Filled.CheckCircle else Ionicons.Filled.Warning,
+                                contentDescription = null,
+                                tint = col,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            T(msg, col, 11, FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }
