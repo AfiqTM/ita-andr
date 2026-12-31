@@ -187,7 +187,7 @@ private fun MemberRow(p: Person, courseId: Int, isMe: Boolean, go: Go) {
     val label = buildAnnotatedString {
         append(p.fullname)
         if (isMe) {
-            withStyle(SpanStyle(color = Theme.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)) {
+            withStyle(SpanStyle(color = Theme.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)) {
                 append("  (You)")
             }
         }
@@ -197,7 +197,7 @@ private fun MemberRow(p: Person, courseId: Int, isMe: Boolean, go: Go) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             GroupAvatar(p)
-            T("", Theme.txt, modifier = Modifier.weight(1f), rich = label)
+            T("", Theme.txt, 14, modifier = Modifier.weight(1f), rich = label)
             Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
         }
     }
@@ -355,7 +355,7 @@ fun GroupChoice(courseId: Int, module: Module, go: Go) {
         val expanded = e.id in open || forceOpen
         val members = e.members.sortedBy { it.fullname }
         val shape = RoundedCornerShape(14.dp)
-        Column(Modifier.fillMaxWidth().glowCard().then(if (mineNow) Modifier.border(1.5.dp, Theme.accent, shape) else Modifier)) {
+        Column(Modifier.fillMaxWidth().glowCard().then(if (mineNow) Modifier.border(1.dp, Theme.accent.copy(alpha = 0.45f), shape) else Modifier)) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.weight(1f).clickable { open = if (e.id in open) open - e.id else open + e.id },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

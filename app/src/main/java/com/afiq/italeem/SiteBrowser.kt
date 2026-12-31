@@ -121,6 +121,118 @@ private fun WebView.configureForSite(popups: Boolean = false) {
     }
 }
 
+private object ItaleemWebAutoLogin {
+    private const val MAX_STEPS = 8
+
+    fun isLoginUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val u = Uri.parse(url)
+        val host = (u.host ?: "").lowercase()
+        val path = (u.path ?: "").lowercase()
+        return (host.equals(Site.HOST, ignoreCase = true) && path.contains("/login/")) ||
+            host.contains("cas.iium.edu.my") ||
+            host.contains("login.microsoftonline.com")
+    }
+
+    fun isTargetSiteUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val u = Uri.parse(url)
+        val host = (u.host ?: "").lowercase()
+        val path = (u.path ?: "").lowercase()
+        return host.equals(Site.HOST, ignoreCase = true) && !path.contains("/login/")
+    }
+
+    fun buildAutoFillJs(matric: String, password: String, otp: String?): String {
+        val email = if (matric.contains("@")) matric else "$matric@live.iium.edu.my"
+        val qMatric = org.json.JSONObject.quote(matric)
+        val qEmail = org.json.JSONObject.quote(email)
+        val qPass = org.json.JSONObject.quote(password)
+        val qOtp = org.json.JSONObject.quote(otp.orEmpty())
+        return """
+            (function(){
+              var host = (location.hostname || '').toLowerCase();
+              var path = (location.pathname || '').toLowerCase();
+              var matric = $qMatric;
+              var email = $qEmail;
+              var pass = $qPass;
+              var otp = $qOtp;
+              function vis(el){
+                if(!el) return false;
+                var r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+              }
+              function setVal(el, v){
+                try {
+                  var d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+                  if (d && d.set) d.set.call(el, v); else el.value = v;
+                } catch(e) { el.value = v; }
+                el.dispatchEvent(new Event('input', {bubbles:true}));
+                el.dispatchEvent(new Event('change', {bubbles:true}));
+              }
+              // 1. iTa'leem Moodle /login/ page: click SSO button if available
+              if (path.indexOf('/login/') >= 0 && host.indexOf('cas.') < 0 && host.indexOf('microsoft') < 0) {
+                var sso = document.querySelector('a[href*="auth/oidc"], a[href*="cas.iium"], a[href*="login.microsoftonline"], a.login-identityprovider-btn');
+                if (sso && vis(sso)) { sso.click(); return 'clicked-sso'; }
+                var mu = document.querySelector('#username, input[name="username"]');
+                var mp = document.querySelector('#password, input[name="password"]');
+                if (vis(mu) && vis(mp)) {
+                  setVal(mu, matric);
+                  setVal(mp, pass);
+                  var mbtn = document.querySelector('#loginbtn, button[type="submit"], input[type="submit"]');
+                  if (mbtn) mbtn.click(); else if (mu.form) mu.form.submit();
+                  return 'filled-cas';
+                }
+              }
+              // 2. IIUM CAS login
+              if (host.indexOf('cas.iium.edu.my') >= 0) {
+                var cu = document.querySelector('input[name="username"], #username');
+                var cp = document.querySelector('input[name="password"], #password');
+                if (vis(cu) && vis(cp)) {
+                  setVal(cu, matric);
+                  setVal(cp, pass);
+                  var cbtn = document.querySelector('input[type="submit"], button[type="submit"], .btn-submit');
+                  if (cbtn) cbtn.click(); else if (cu.form) cu.form.submit();
+                  return 'filled-cas';
+                }
+              }
+              // 3. Microsoft SSO (login.microsoftonline.com)
+              if (host.indexOf('login.microsoftonline.com') >= 0) {
+                var otc = document.querySelector('input[name="otc"], #idTxtBx_SAOTCC_OTC');
+                if (vis(otc) && otp && otp.length === 6) {
+                  setVal(otc, otp);
+                  var obtn = document.querySelector('#idSubmit_SAOTCC_Continue, #idSIButton9, input[type="submit"]');
+                  if (obtn) obtn.click();
+                  return 'filled-ms-otp';
+                }
+                var mpw = document.querySelector('input[name="passwd"]:not([type="hidden"])');
+                if (vis(mpw)) {
+                  setVal(mpw, pass);
+                  var pbtn = document.querySelector('#idSIButton9, input[type="submit"]');
+                  if (pbtn) pbtn.click();
+                  return 'filled-ms-pass';
+                }
+                var mem = document.querySelector('input[name="loginfmt"]:not([type="hidden"])');
+                if (vis(mem)) {
+                  setVal(mem, email);
+                  var ebtn = document.querySelector('#idSIButton9, input[type="submit"]');
+                  if (ebtn) ebtn.click();
+                  return 'filled-ms-email';
+                }
+                var kmsi = document.querySelector('#KmsiCheckboxField, #idBtn_Back');
+                var kbtn = document.querySelector('#idSIButton9');
+                if (kmsi && vis(kbtn)) {
+                  kbtn.click();
+                  return 'clicked-kmsi';
+                }
+              }
+              return 'noop';
+            })();
+        """.trimIndent()
+    }
+
+    fun maxSteps(): Int = MAX_STEPS
+}
+
 private class SiteClient(
     private val appCtx: Context,
     private val state: WebState,
@@ -128,11 +240,51 @@ private class SiteClient(
     private val onGone: (WebView) -> Unit = {}
 ) : WebViewClient() {
     private fun sync(v: WebView) { state.canGoBack = v.canGoBack(); state.canGoForward = v.canGoForward() }
+    private var autoLoginSteps = 0
+    private var lastAutoStepAt = 0L
+    private var autoLoginActive = false
+
+    private fun runAutoLoginStep(view: WebView, url: String?) {
+        IIUMLoginStore.loadIfNeeded()
+        if (!IIUMLoginStore.italeemEnabled || !ItaleemWebAutoLogin.isLoginUrl(url)) return
+        val now = System.currentTimeMillis()
+        if (now - lastAutoStepAt < 1200L) return
+        if (autoLoginSteps >= ItaleemWebAutoLogin.maxSteps()) {
+            autoLoginActive = false
+            state.signInNeeded = true
+            IIUMLoginStore.recordLog("iTa'leem", "Web auto sign-in needed manual step", false)
+            return
+        }
+        val creds = IIUMLoginStore.loadItaleemCredentials() ?: return
+        val otp = IIUMLoginStore.currentTotpCode()?.first
+        autoLoginActive = true
+        lastAutoStepAt = now
+        autoLoginSteps++
+        val js = ItaleemWebAutoLogin.buildAutoFillJs(creds.first, creds.second, otp)
+        view.postDelayed({
+            view.evaluateJavascript(js) { raw ->
+                val res = (raw ?: "").trim('"')
+                if (res == "filled-ms-email" || res == "filled-ms-pass") {
+                    // Microsoft SSO transitions between email/password/TOTP without a full page reload
+                    view.postDelayed({
+                        lastAutoStepAt = 0L
+                        runAutoLoginStep(view, view.url)
+                    }, 1600L)
+                }
+            }
+        }, 450L)
+    }
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         state.loading = true; state.url = url; sync(view)
-        // the site's login form is never shown: the Chrome sign-in screen takes its place straight away
-        if ((Uri.parse(url ?: "").path ?: "").contains("/login/")) state.signInNeeded = true
+        IIUMLoginStore.loadIfNeeded()
+        if (ItaleemWebAutoLogin.isLoginUrl(url)) {
+            if (IIUMLoginStore.italeemEnabled && autoLoginSteps < ItaleemWebAutoLogin.maxSteps()) {
+                state.signInNeeded = false
+            } else {
+                state.signInNeeded = true
+            }
+        }
     }
 
     private var blankRetriedFor: String? = null
@@ -140,6 +292,14 @@ private class SiteClient(
     override fun onPageFinished(view: WebView, url: String?) {
         state.loading = false; state.url = url; sync(view)
         if (url != null) onFinished(url)
+        if (ItaleemWebAutoLogin.isTargetSiteUrl(url) && autoLoginActive) {
+            autoLoginActive = false
+            autoLoginSteps = 0
+            state.signInNeeded = false
+            IIUMLoginStore.recordLog("iTa'leem", "Web auto sign-in", true)
+        } else if (ItaleemWebAutoLogin.isLoginUrl(url) && IIUMLoginStore.italeemEnabled) {
+            runAutoLoginStep(view, url)
+        }
         checkBlank(view, url)
     }
 
