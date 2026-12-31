@@ -484,8 +484,108 @@ private fun PhotoAccessPromptDialog() {
                 !Prefs.plain.getBoolean(keySkipped, false)
         )
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
-        Prefs.plain.edit().putBoolean(keySkipped, true).apply()
+    var limitedDialog by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val isLimited = !granted &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+        if (isLimited) {
+            limitedDialog = true
+        } else {
+            Prefs.plain.edit().putBoolean(keySkipped, true).apply()
+        }
+    }
+    if (limitedDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                Prefs.plain.edit().putBoolean(keySkipped, true).apply()
+                limitedDialog = false
+            },
+            containerColor = Theme.surface,
+            title = {
+                Row(
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Ionicons.Filled.Warning,
+                        contentDescription = null,
+                        tint = Tone.amber,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    T("Limited access selected", Theme.txt, 17, FontWeight.SemiBold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val body = buildAnnotatedString {
+                        append("You chose limited photo access, so iTa'leem won't be able to read newly taken screenshots automatically for the ")
+                        withStyle(SpanStyle(color = Theme.txt, fontWeight = FontWeight.Medium)) {
+                            append("Noticeboard gesture")
+                        }
+                        append(".")
+                    }
+                    T("", Theme.muted, 13, rich = body)
+
+                    val tip = buildAnnotatedString {
+                        append("Tap Open Settings \u2192 Permissions \u2192 Photos and videos \u2192 choose ")
+                        withStyle(SpanStyle(color = Theme.accent, fontWeight = FontWeight.SemiBold)) {
+                            append("Allow all")
+                        }
+                        append(".")
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Theme.accent.copy(alpha = 0.08f))
+                            .border(1.dp, Theme.accent.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        T("", Theme.muted, 12, rich = tip)
+                    }
+                }
+            },
+            confirmButton = {
+                Row(
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                Prefs.plain.edit().putBoolean(keySkipped, true).apply()
+                                limitedDialog = false
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        T("Skip", Theme.muted, 14)
+                    }
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(Theme.accent)
+                            .clickable {
+                                Prefs.plain.edit().putBoolean(keySkipped, true).apply()
+                                limitedDialog = false
+                                runCatching {
+                                    ctx.startActivity(
+                                        Intent(
+                                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.parse("package:${ctx.packageName}")
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        T("Open Settings", Theme.onAccent, 14, FontWeight.SemiBold)
+                    }
+                }
+            }
+        )
+        return
     }
     if (!show || AppUpdater.showDialog) return
 
