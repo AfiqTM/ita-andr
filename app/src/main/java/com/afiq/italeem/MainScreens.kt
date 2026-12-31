@@ -586,12 +586,13 @@ class NotifBadgeModel {
         AppPreferences.loadIfNeeded()
         val dedupe = AppPreferences.dedupeAlerts
         val stack = AppPreferences.stackAlertThreads
-        val muted = AppPreferences.mutedCourses.map { it.lowercase() }.filter { it.isNotBlank() }
+        val muted = AppPreferences.mutedCourses.filter { it.isNotBlank() }
+        if (muted.isNotEmpty()) CourseCatalog.loadIfNeeded()
         if (dedupe || stack || muted.isNotEmpty()) {
             tryOrNull { MoodleAPI.call<NotifResp>("message_popup_get_popup_notifications", mapOf("useridto" to uid)) }
                 ?.let { r ->
                     val filtered = r.notifications.filter { n ->
-                        muted.none { m -> ((n.subject ?: "") + " " + (n.smallmessage ?: "")).lowercase().contains(m) }
+                        muted.none { m -> AlertsFilter.matchesSubject(n, m, CourseCatalog.courses) }
                     }
                     val groups = AlertsFilter.group(filtered, dedupe, stack)
                     count = groups.count { g -> g.primary.read != true }
@@ -634,12 +635,11 @@ fun AlertsScreen(go: Go) {
 
     fun isRead(n: Notif) = n.read == true || n.id in readIds
     val unread = items.count { !isRead(it) }
-    val mutedLower = AppPreferences.mutedCourses.map { it.lowercase() }.filter { it.isNotBlank() }
-    val groups = remember(items, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads, AppPreferences.mutedCourses, onlyUnread, courseFilter, readIds.size) {
+    val mutedCourses = AppPreferences.mutedCourses.filter { it.isNotBlank() }
+    val groups = remember(items, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads, AppPreferences.mutedCourses, onlyUnread, courseFilter, readIds.size, CourseCatalog.courses.size) {
         val visible = items.filter { n ->
-            val hay = ((n.subject ?: "") + " " + (n.smallmessage ?: "")).lowercase()
-            mutedLower.none { hay.contains(it) } &&
-                (courseFilter == null || hay.contains(courseFilter!!.lowercase()))
+            mutedCourses.none { AlertsFilter.matchesSubject(n, it, CourseCatalog.courses) } &&
+                (courseFilter == null || AlertsFilter.matchesSubject(n, courseFilter!!, CourseCatalog.courses))
         }
         AlertsFilter.group(visible, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads)
             .filter { g -> !onlyUnread || g.allItems.any { !isRead(it) } }
@@ -683,16 +683,12 @@ fun AlertsScreen(go: Go) {
                 modifier = Modifier.clickable { scope.launch { markAllRead() } }.padding(8.dp))
         }
         Refreshable(onRefresh = { load() }, modifier = Modifier.weight(1f).fillMaxWidth().headerTopFade(24.dp)) {
+            val availableCourses = remember(items, CourseCatalog.courses.size) {
+                AlertsFilter.availableSubjects(items, CourseCatalog.courses)
+            }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (CourseCatalog.courses.isNotEmpty() || AppPreferences.mutedCourses.isNotEmpty()) {
+                if (availableCourses.isNotEmpty() || AppPreferences.mutedCourses.isNotEmpty()) {
                     item {
-                        val availableCourses = remember(items, CourseCatalog.courses.size) {
-                            CourseCatalog.courses.map { it.subjectName }
-                                .filter { sn -> items.any { n -> ((n.subject ?: "") + " " + (n.smallmessage ?: "")).contains(sn, ignoreCase = true) } }
-                                .distinct()
-                                .sortedBy { it.lowercase() }
-                                .ifEmpty { CourseCatalog.courses.map { it.subjectName }.distinct().sortedBy { it.lowercase() } }
-                        }
                         var courseMenuOpen by remember { mutableStateOf(false) }
                         var mutedMenuOpen by remember { mutableStateOf(false) }
                         Row(
@@ -778,9 +774,7 @@ fun AlertsScreen(go: Go) {
                     val r = g.allItems.all { isRead(it) }
                     val isExpanded = g.id in expandedGroups
                     var cardMenu by remember { mutableStateOf(false) }
-                    val matchedCourse = CourseCatalog.courses.firstOrNull { c ->
-                        ((n.subject ?: "") + " " + (n.smallmessage ?: "")).contains(c.subjectName, ignoreCase = true)
-                    }?.subjectName
+                    val matchedCourse = CourseCatalog.courses.firstOrNull { AlertsFilter.matchesCourse(n, it) }?.subjectName
                     Box {
                         Column(Modifier.fillMaxWidth().glowCard()) {
                             Column(

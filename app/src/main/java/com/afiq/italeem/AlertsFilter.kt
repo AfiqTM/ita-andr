@@ -12,8 +12,73 @@ data class AlertGroup(
 }
 
 object AlertsFilter {
+    private val courseIdRe = Regex(""""courseid"\s*:\s*"?(\d+)"?""", RegexOption.IGNORE_CASE)
+    private val codeRe = Regex("""\b([A-Z]{3,5})\s*(\d{4})\b""")
+    private val nonAlnumRe = Regex("[^a-z0-9]")
+
     private fun norm(raw: String?): String =
         (raw ?: "").plainText.lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+
+    private fun notifCourseId(n: Notif): Int? =
+        n.customdata?.toString()?.let { s -> courseIdRe.find(s)?.groupValues?.getOrNull(1)?.toIntOrNull() }
+
+    private fun haystack(n: Notif): String =
+        listOfNotNull(n.subject, n.smallmessage, n.fullmessage, n.fullmessagehtml?.plainText, n.text)
+            .joinToString(" ")
+            .replace('_', ' ')
+            .lowercase()
+
+    /** Matches a notification against a Course by courseid, subjectName, courseCode (spaced/compact), or shortname. */
+    fun matchesCourse(n: Notif, c: Course): Boolean {
+        if (notifCourseId(n) == c.id) return true
+        val hay = haystack(n)
+        val hayCompact = hay.replace(nonAlnumRe, "")
+        val subjName = c.subjectName.lowercase().trim()
+        if (subjName.length >= 3 && hay.contains(subjName)) return true
+        val code = c.courseCode().lowercase().trim()
+        if (code.length >= 4 && hay.contains(code)) return true
+        val codeCompact = code.replace(nonAlnumRe, "")
+        if (codeCompact.length >= 6 && hayCompact.contains(codeCompact)) return true
+        val shortName = (c.shortname ?: "").replace('_', ' ').lowercase().trim()
+        if (shortName.length >= 4 && hay.contains(shortName)) return true
+        return false
+    }
+
+    /** Matches a notification against a subject label (either a Course.subjectName or a fallback code like "BIIT 2301"). */
+    fun matchesSubject(n: Notif, label: String, courses: List<Course>): Boolean {
+        val trimmed = label.trim()
+        if (trimmed.isEmpty()) return false
+        if (courses.any { it.subjectName.equals(trimmed, ignoreCase = true) && matchesCourse(n, it) }) return true
+        val hay = haystack(n)
+        val lower = trimmed.lowercase()
+        if (hay.contains(lower)) return true
+        val compact = lower.replace(nonAlnumRe, "")
+        if (compact.length >= 6 && hay.replace(nonAlnumRe, "").contains(compact)) return true
+        return false
+    }
+
+    /** Returns sorted subject names that appear in [items], plus fallback course codes for unmatched alerts. */
+    fun availableSubjects(items: List<Notif>, courses: List<Course>): List<String> {
+        val seen = linkedMapOf<String, String>()
+        for (c in courses) {
+            if (items.any { matchesCourse(it, c) }) {
+                val key = c.subjectName.lowercase()
+                if (key !in seen) seen[key] = c.subjectName
+            }
+        }
+        for (n in items) {
+            if (courses.any { matchesCourse(n, it) }) continue
+            val raw = listOfNotNull(n.subject, n.smallmessage, n.fullmessage).joinToString(" ")
+            for (m in codeRe.findAll(raw)) {
+                val label = "${m.groupValues[1]} ${m.groupValues[2]}"
+                val key = label.lowercase()
+                if (key !in seen) seen[key] = label
+            }
+        }
+        return seen.values
+            .sortedBy { it.lowercase() }
+            .ifEmpty { courses.map { it.subjectName }.distinct().sortedBy { it.lowercase() } }
+    }
 
     private fun dedupeKey(n: Notif): String {
         val subj = norm(n.subject)
