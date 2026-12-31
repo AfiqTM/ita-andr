@@ -176,16 +176,43 @@ private object ItaleemWebAutoLogin {
                   return 'filled-cas';
                 }
               }
-              // 2. IIUM CAS login
+              // 2. IIUM CAS login (matches iOS WebCASLogin.swift: OTP/2FA, credentials, trust-device)
               if (host.indexOf('cas.iium.edu.my') >= 0) {
-                var cu = document.querySelector('input[name="username"], #username');
-                var cp = document.querySelector('input[name="password"], #password');
-                if (vis(cu) && vis(cp)) {
-                  setVal(cu, matric);
-                  setVal(cp, pass);
-                  var cbtn = document.querySelector('input[type="submit"], button[type="submit"], .btn-submit');
-                  if (cbtn) cbtn.click(); else if (cu.form) cu.form.submit();
+                var tokenNames = { token:1, otp:1, code:1, totp:1, verificationcode:1, passcode:1 };
+                function submitForm(form){
+                  if (!form) return;
+                  var btn = form.querySelector('[type="submit"], .btn-submit');
+                  if (!btn) {
+                    var btns = Array.prototype.slice.call(form.querySelectorAll('button, input[type="button"]'));
+                    btn = btns.filter(function(b){ return vis(b) && /log\s*in|sign\s*in|submit|continue|verify/i.test((b.innerText || b.value || '')); })[0];
+                  }
+                  if (btn) btn.click();
+                  else if (form.requestSubmit) form.requestSubmit();
+                  else form.submit();
+                }
+                var allInputs = Array.prototype.slice.call(document.querySelectorAll('input')).filter(vis);
+                var otpIn = allInputs.filter(function(i){ return tokenNames[(i.name || '').toLowerCase()]; })[0];
+                var passIn = allInputs.filter(function(i){ return i.type === 'password' && !tokenNames[(i.name || '').toLowerCase()]; })[0];
+                var userIn = allInputs.filter(function(i){ return (i.type === 'text' || i.type === 'email') && !tokenNames[(i.name || '').toLowerCase()]; })[0];
+                if (!otpIn && !(passIn && userIn)) {
+                  otpIn = allInputs.filter(function(i){ return i.type === 'password' || i.type === 'tel' || i.type === 'number'; })[0];
+                }
+                if (otpIn && otp && otp.length === 6) {
+                  setVal(otpIn, otp);
+                  if (userIn && passIn) { setVal(userIn, matric); setVal(passIn, pass); }
+                  submitForm(otpIn.form || (userIn && userIn.form));
+                  return 'filled-cas-otp';
+                }
+                if (userIn && passIn) {
+                  setVal(userIn, matric);
+                  setVal(passIn, pass);
+                  submitForm(userIn.form || passIn.form);
                   return 'filled-cas';
+                }
+                if (allInputs.length > 0 && allInputs.every(function(i){ return i.type === 'text' || i.type === 'email'; })) {
+                  setVal(allInputs[0], "iTa'leem Android");
+                  submitForm(allInputs[0].form);
+                  return 'filled-cas-device';
                 }
               }
               // 3. Microsoft SSO (login.microsoftonline.com)
@@ -270,6 +297,9 @@ private class SiteClient(
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         state.loading = true; state.url = url; sync(view)
+        if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+            state.notice = null
+        }
         IIUMLoginStore.loadIfNeeded()
         if (ItaleemWebAutoLogin.isLoginUrl(url)) {
             if (IIUMLoginStore.italeemEnabled && autoLoginSteps < ItaleemWebAutoLogin.maxSteps()) {
@@ -298,8 +328,9 @@ private class SiteClient(
 
     // A page that "finished" but shows nothing (the white screen): reload it once, then say what was seen
     private fun checkBlank(view: WebView, url: String?) {
-        if (url == null || url.startsWith("about:")) return
+        if (url == null || url.startsWith("about:") || ItaleemWebAutoLogin.isLoginUrl(url)) return
         view.postDelayed({
+            if (state.loading || view.url != url) return@postDelayed
             view.evaluateJavascript(
                 "(function(){var b=document.body;return (b?b.innerText.trim().length:-1)+'|'+document.documentElement.outerHTML.length+'|'+(b?b.querySelectorAll('img,canvas,video,svg,iframe,input').length:0)})()"
             ) { raw ->
@@ -307,7 +338,7 @@ private class SiteClient(
                 val text = p.getOrNull(0)?.toIntOrNull() ?: return@evaluateJavascript
                 val html = p.getOrNull(1)?.toIntOrNull() ?: 0
                 val media = p.getOrNull(2)?.toIntOrNull() ?: 0
-                if (text > 0 || media > 0 || view.url != url) return@evaluateJavascript
+                if (text > 0 || media > 0 || state.loading || view.url != url) return@evaluateJavascript
                 if (blankRetriedFor != url) {
                     blankRetriedFor = url
                     view.reload()
@@ -316,7 +347,7 @@ private class SiteClient(
                     state.notice = "This page loaded blank (${Uri.parse(url).path}, $html characters of HTML).$err Try Reload or \"Open in browser\"."
                 }
             }
-        }, 1500)
+        }, 2500)
     }
 
     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) { sync(view) }
@@ -523,6 +554,11 @@ class SiteBrowser(private val appCtx: Context) {
     private fun handleFinish(url: String) {
         val u = Uri.parse(url)
         if ((u.path ?: "").contains("/login/")) {
+            IIUMLoginStore.loadIfNeeded()
+            if (IIUMLoginStore.italeemEnabled) {
+                // Let SiteClient's ItaleemWebAutoLogin drive the login flow without fighting it.
+                return
+            }
             if (!loginRetried) {
                 loginRetried = true
                 scope.launch { recoverSession() }
@@ -673,6 +709,10 @@ fun SiteBrowserScreen(browser: SiteBrowser) {
             AndroidView(
                 factory = {
                     (browser.webView.parent as? ViewGroup)?.removeView(browser.webView)
+                    browser.webView.layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
                     browser.webView
                 },
                 modifier = Modifier.fillMaxSize()

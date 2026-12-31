@@ -337,7 +337,11 @@ private fun MainTabs(go: Go) {
                         2 -> AssignmentsTabScreen(go)
                         3 -> AlertsScreen(go)
                         4 -> OthersScreen(go)
-                        5 -> Box(Modifier.fillMaxSize().padding(bottom = inset)) { SiteBrowserScreen(app.browser) }
+                        5 -> if (pagerState.currentPage == 5 || pagerState.targetPage == 5) {
+                            Box(Modifier.fillMaxSize().padding(bottom = inset)) { SiteBrowserScreen(app.browser) }
+                        } else {
+                            Box(Modifier.fillMaxSize().background(Theme.bg))
+                        }
                     }
                 }
             }
