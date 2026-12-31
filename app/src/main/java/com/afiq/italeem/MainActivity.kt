@@ -232,8 +232,10 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
 
     // Sync with the website through Google Drive (to-dos, CAMS marks, pins)
     val ctx = LocalContext.current
+    LaunchedEffect(Unit) { AppUpdater.check(ctx, manual = false) }
     LaunchedEffect(uid) { if (uid > 0) DriveSync.configure(ctx) }
     LaunchedEffect(DriveAuth.signedIn) { if (DriveAuth.signedIn) DriveSync.syncNow(force = true) }
+    AppUpdateDialog()
 
     // Refresh the badges + widget data on launch, and again each time the app comes back to the foreground
     suspend fun refreshAll() {

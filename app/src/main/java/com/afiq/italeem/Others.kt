@@ -131,6 +131,29 @@ fun OthersScreen(go: Go) {
                                 }
                             }
                         }) { go(OfflineRoute) }
+                    run {
+                        val updCtx = androidx.compose.ui.platform.LocalContext.current
+                        val updScope = rememberCoroutineScope()
+                        val rel = AppUpdater.available
+                        val localVer = remember { AppUpdater.currentVersion(updCtx) }
+                        val updSub = when {
+                            AppUpdater.checking -> "Checking GitHub Releases\u2026"
+                            rel != null -> "Update available \u00B7 ${rel.tag}"
+                            AppUpdater.upToDateMessage != null -> AppUpdater.upToDateMessage!!
+                            else -> "v$localVer"
+                        }
+                        OtherRow(
+                            icon = { OtherIcon(Icons.Outlined.SystemUpdate) },
+                            title = "Check for updates",
+                            subtitle = updSub,
+                            middle = {
+                                if (rel != null) CountBadge(1)
+                            }
+                        ) {
+                            if (rel != null) AppUpdater.openDialog()
+                            else updScope.launch { AppUpdater.check(updCtx, manual = true) }
+                        }
+                    }
                     SyncStatusRow()
                 }
             }
