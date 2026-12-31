@@ -24,9 +24,9 @@ object AppPreferences {
 
     var autoReadAlerts by mutableStateOf(true)
         private set
-    var dedupeAlerts by mutableStateOf(true)
+    var dedupeAlerts by mutableStateOf(false)
         private set
-    var stackAlertThreads by mutableStateOf(true)
+    var stackAlertThreads by mutableStateOf(false)
         private set
     var mutedCourses by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -45,8 +45,8 @@ object AppPreferences {
         if (loaded) return
         loaded = true
         autoReadAlerts = Prefs.plain.getBoolean(KEY_AUTO_READ, true)
-        dedupeAlerts = Prefs.plain.getBoolean(KEY_DEDUPE, true)
-        stackAlertThreads = Prefs.plain.getBoolean(KEY_STACK, true)
+        dedupeAlerts = Prefs.plain.getBoolean(KEY_DEDUPE, false)
+        stackAlertThreads = Prefs.plain.getBoolean(KEY_STACK, false)
         mutedCourses = Prefs.plain.getStringSet(KEY_MUTED_COURSES, emptySet())?.toSet() ?: emptySet()
         preferOldCourseCards = Prefs.plain.getBoolean(KEY_PREFER_OLD_CARDS, false)
         darkerCourseCardWallpaper = Prefs.plain.getBoolean(KEY_DARKER_WALLPAPER, false)
