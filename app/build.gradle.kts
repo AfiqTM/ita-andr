@@ -13,8 +13,8 @@ android {
         applicationId = "com.afiq.italeem"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.5.0"
+        versionCode = 11
+        versionName = "1.5.0.1"
     }
 
     // Google Drive sign-in checks the app's signing-key SHA-1. The debug key GitHub Actions generates changes on every
