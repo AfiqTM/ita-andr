@@ -72,9 +72,11 @@ fun OthersScreen(go: Go) {
     LaunchedEffect(offline) { size = if (offline) withContext(Dispatchers.IO) { OfflineCache.sizeText() } else "" }
     val pending = TodoStore.visible().count { it.completedAt == null }
 
+    val scroll = rememberScrollState()
+    val fade = (scroll.value / 48f).coerceIn(0f, 1f)
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), Alignment.CenterStart) { ScreenTitle("Others") }
-        Column(Modifier.fillMaxSize().headerTopFade(24.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current),
+        Column(Modifier.fillMaxSize().headerTopFade(20.dp, fade).verticalScroll(scroll).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OtherSection("Account")

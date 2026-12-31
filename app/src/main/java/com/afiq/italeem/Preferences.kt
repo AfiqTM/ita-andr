@@ -103,8 +103,10 @@ fun PreferencesScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) { AppPreferences.loadIfNeeded() }
 
     DetailScaffold("Preferences", onBack) { pad ->
+        val scroll = rememberScrollState()
+        val fade = (scroll.value / 48f).coerceIn(0f, 1f)
         Column(
-            Modifier.padding(pad).fillMaxSize().headerTopFade(20.dp).verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.padding(pad).fillMaxSize().headerTopFade(20.dp, fade).verticalScroll(scroll).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             OtherSection("Courses Tab")

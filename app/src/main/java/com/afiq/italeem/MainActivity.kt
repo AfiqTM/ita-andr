@@ -141,22 +141,19 @@ private fun TabGlyph(tab: Tab, tint: Color, label: String) {
             val u = size.width / 24f
             when (tab) {
                 Tab.COURSES -> {
-                    // iOS SF Symbol books.vertical.fill: 3 thicker spines, hairline cutouts, bottom-aligned leaning right book
-                    val r = CornerRadius(1.25f * u)
-                    val band = 0.7f * u
-                    // Book 1 (left, vertical, medium-tall)
-                    drawRoundRect(tint, Offset(2.0f * u, 4.6f * u), Size(5.0f * u, 16.4f * u), r)
-                    drawRect(Color.Black, Offset(2.0f * u, 7.4f * u), Size(5.0f * u, band), blendMode = BlendMode.Clear)
-                    drawRect(Color.Black, Offset(2.0f * u, 17.8f * u), Size(5.0f * u, band), blendMode = BlendMode.Clear)
-                    // Book 2 (middle, vertical, tallest)
-                    drawRoundRect(tint, Offset(8.0f * u, 2.4f * u), Size(5.2f * u, 18.6f * u), r)
-                    drawRect(Color.Black, Offset(8.0f * u, 5.4f * u), Size(5.2f * u, band), blendMode = BlendMode.Clear)
-                    drawRect(Color.Black, Offset(8.0f * u, 17.8f * u), Size(5.2f * u, band), blendMode = BlendMode.Clear)
-                    // Book 3 (right, leaning outward to the right, bottom flush with Books 1 & 2)
-                    rotate(-15f, pivot = Offset(14.0f * u, 4.4f * u)) {
-                        drawRoundRect(tint, Offset(14.0f * u, 4.4f * u), Size(5.0f * u, 17.2f * u), r)
-                        drawRect(Color.Black, Offset(14.0f * u, 7.2f * u), Size(5.0f * u, band), blendMode = BlendMode.Clear)
-                        drawRect(Color.Black, Offset(14.0f * u, 18.2f * u), Size(5.0f * u, band), blendMode = BlendMode.Clear)
+                    // Exact 4-book Apple SF Symbol books.vertical.fill replica measured from iOS screenshot
+                    val r = CornerRadius(1.0f * u)
+                    // Book 1 (far left, solid, medium-tall)
+                    drawRoundRect(tint, Offset(1.2f * u, 4.7f * u), Size(4.1f * u, 16.8f * u), r)
+                    // Book 2 (second from left, wider, shorter, 2 centered inset horizontal dashes)
+                    drawRoundRect(tint, Offset(6.0f * u, 7.7f * u), Size(6.1f * u, 13.8f * u), r)
+                    drawRoundRect(Color.Black, Offset(7.9f * u, 10.0f * u), Size(2.3f * u, 0.85f * u), CornerRadius(0.42f * u), blendMode = BlendMode.Clear)
+                    drawRoundRect(Color.Black, Offset(7.9f * u, 18.8f * u), Size(2.3f * u, 0.85f * u), CornerRadius(0.42f * u), blendMode = BlendMode.Clear)
+                    // Book 3 (third from left, tallest, solid)
+                    drawRoundRect(tint, Offset(12.9f * u, 2.5f * u), Size(4.3f * u, 19.0f * u), r)
+                    // Book 4 (far right, solid, leaning against Book 3)
+                    rotate(-5.5f, pivot = Offset(17.5f * u, 5.2f * u)) {
+                        drawRoundRect(tint, Offset(17.5f * u, 5.2f * u), Size(3.9f * u, 16.4f * u), r)
                     }
                 }
                 Tab.ASSIGNMENTS -> {

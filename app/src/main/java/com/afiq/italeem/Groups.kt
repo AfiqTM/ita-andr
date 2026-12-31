@@ -24,7 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -180,12 +184,20 @@ fun GroupAvatar(p: Person, size: Dp = 30.dp) {
 
 @Composable
 private fun MemberRow(p: Person, courseId: Int, isMe: Boolean, go: Go) {
+    val label = buildAnnotatedString {
+        append(p.fullname)
+        if (isMe) {
+            withStyle(SpanStyle(color = Theme.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)) {
+                append("  (You)")
+            }
+        }
+    }
     Column(Modifier.fillMaxWidth().clickable { go(UserProfileRoute(p.id, courseId, p.fullname, p.profileimageurlsmall)) }) {
         Box(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(1.dp).background(Theme.line))
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             GroupAvatar(p)
-            T(p.fullname + if (isMe) "  (You)" else "", Theme.txt, modifier = Modifier.weight(1f))
+            T("", Theme.txt, modifier = Modifier.weight(1f), rich = label)
             Icon(Icons.Filled.ChevronRight, null, tint = Theme.muted, modifier = Modifier.size(16.dp))
         }
     }
@@ -355,21 +367,34 @@ fun GroupChoice(courseId: Int, module: Module, go: Go) {
                 }
                 if (busy == e.id) Spinner(Modifier.size(22.dp))
                 else if (mineNow) {
-                    Text("Leave", color = Theme.txt, fontWeight = FontWeight.SemiBold,
+                    T("Leave", Theme.txt, 14, FontWeight.SemiBold,
                         modifier = Modifier.clip(CircleShape).border(1.dp, Theme.line, CircleShape).clickable { leaving = e }.padding(horizontal = 14.dp, vertical = 6.dp))
                 } else if (e.option != null) {
                     val can = !(full || busy != null || e.option.disabled)
-                    Text(if (full) "Full" else if (chosen == null || isGroupSelect) "Join" else "Switch",
-                        color = if (full) Theme.muted else Theme.onAccent, fontWeight = FontWeight.SemiBold,
+                    T(if (full) "Full" else if (chosen == null || isGroupSelect) "Join" else "Switch",
+                        if (full) Theme.muted else Theme.onAccent, 14, FontWeight.SemiBold,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (full) Theme.surface2 else Theme.accent)
                             .clickable(enabled = can) { scope.launch { join(e) } }.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
-            if (expanded) {
-                if (e.about.isNotEmpty()) T(e.about, Theme.muted, 13, modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
-                if (members.isEmpty()) T("No members yet", Theme.muted, 13, modifier = Modifier.fillMaxWidth().padding(12.dp))
-                members.forEach { MemberRow(it, courseId, it.id == myId, go) }
-                Spacer(Modifier.height(8.dp))
+            androidx.compose.animation.AnimatedVisibility(
+                visible = expanded,
+                enter = androidx.compose.animation.expandVertically(
+                    animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f)
+                ) + androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.shrinkVertically(
+                    animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f)
+                ) + androidx.compose.animation.fadeOut()
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    if (e.about.isNotEmpty()) T(e.about, Theme.muted, 13, modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
+                    if (members.isEmpty()) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.line))
+                        T("No members yet", Theme.muted, 13, modifier = Modifier.fillMaxWidth().padding(12.dp))
+                    }
+                    members.forEach { MemberRow(it, courseId, it.id == myId, go) }
+                    Spacer(Modifier.height(8.dp))
+                }
             }
         }
     }

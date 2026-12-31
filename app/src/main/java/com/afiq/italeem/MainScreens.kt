@@ -694,84 +694,84 @@ fun AlertsScreen(go: Go) {
             if (unread > 0) T("Mark all read", Theme.accent, 14, FontWeight.SemiBold,
                 modifier = Modifier.clickable { scope.launch { markAllRead() } }.padding(8.dp))
         }
-        Refreshable(onRefresh = { load() }, modifier = Modifier.weight(1f).fillMaxWidth().headerTopFade(24.dp)) {
-            val availableCourses = remember(items, knownCourses.size) {
-                AlertsFilter.availableSubjects(items, knownCourses)
-            }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (availableCourses.isNotEmpty() || AppPreferences.mutedCourses.isNotEmpty()) {
-                    item {
-                        var mutedMenuOpen by remember { mutableStateOf(false) }
+        val availableCourses = remember(items, knownCourses.size) {
+            AlertsFilter.availableSubjects(items, knownCourses)
+        }
+        if (availableCourses.isNotEmpty() || AppPreferences.mutedCourses.isNotEmpty()) {
+            var mutedMenuOpen by remember { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (availableCourses.isNotEmpty()) {
+                    val allOn = courseFilter == null
+                    T(
+                        "All",
+                        if (allOn) Theme.onAccent else Theme.txt,
+                        13,
+                        FontWeight.SemiBold,
+                        Modifier.clip(CircleShape)
+                            .background(if (allOn) Theme.accent else Theme.surface2)
+                            .clickable { courseFilter = null }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        maxLines = 1
+                    )
+                    availableCourses.forEach { sn ->
+                        val on = courseFilter == sn
+                        T(
+                            sn,
+                            if (on) Theme.onAccent else Theme.txt,
+                            13,
+                            FontWeight.SemiBold,
+                            Modifier.clip(CircleShape)
+                                .background(if (on) Theme.accent else Theme.surface2)
+                                .clickable { courseFilter = if (on) null else sn }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (AppPreferences.mutedCourses.isNotEmpty()) {
+                    val mutedList = AppPreferences.mutedCourses.sorted()
+                    Box {
                         Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Theme.surface2)
+                                .clickable { mutedMenuOpen = true }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            if (availableCourses.isNotEmpty()) {
-                                val allOn = courseFilter == null
-                                T(
-                                    "All",
-                                    if (allOn) Theme.onAccent else Theme.txt,
-                                    13,
-                                    FontWeight.SemiBold,
-                                    Modifier.clip(CircleShape)
-                                        .background(if (allOn) Theme.accent else Theme.surface2)
-                                        .clickable { courseFilter = null }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                                    maxLines = 1
+                            Icon(Icons.Filled.NotificationsOff, null, tint = Theme.muted, modifier = Modifier.size(13.dp))
+                            T("${mutedList.size} muted", Theme.muted, 12, FontWeight.SemiBold, maxLines = 1)
+                        }
+                        DropdownMenu(expanded = mutedMenuOpen, onDismissRequest = { mutedMenuOpen = false }) {
+                            mutedList.forEach { name ->
+                                DropdownMenuItem(
+                                    text = { T("Unmute: $name", Theme.txt, 14) },
+                                    leadingIcon = { Icon(Icons.Filled.Notifications, null, tint = Theme.accent, modifier = Modifier.size(16.dp)) },
+                                    onClick = { mutedMenuOpen = false; AppPreferences.toggleMuteCourse(name) }
                                 )
-                                availableCourses.forEach { sn ->
-                                    val on = courseFilter == sn
-                                    T(
-                                        sn,
-                                        if (on) Theme.onAccent else Theme.txt,
-                                        13,
-                                        FontWeight.SemiBold,
-                                        Modifier.clip(CircleShape)
-                                            .background(if (on) Theme.accent else Theme.surface2)
-                                            .clickable { courseFilter = if (on) null else sn }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                                        maxLines = 1
-                                    )
-                                }
                             }
-                            if (AppPreferences.mutedCourses.isNotEmpty()) {
-                                val mutedList = AppPreferences.mutedCourses.sorted()
-                                Box {
-                                    Row(
-                                        Modifier
-                                            .clip(CircleShape)
-                                            .background(Theme.surface2)
-                                            .clickable { mutedMenuOpen = true }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Filled.NotificationsOff, null, tint = Theme.muted, modifier = Modifier.size(13.dp))
-                                        T("${mutedList.size} muted", Theme.muted, 12, FontWeight.SemiBold, maxLines = 1)
-                                    }
-                                    DropdownMenu(expanded = mutedMenuOpen, onDismissRequest = { mutedMenuOpen = false }) {
-                                        mutedList.forEach { name ->
-                                            DropdownMenuItem(
-                                                text = { T("Unmute: $name", Theme.txt, 14) },
-                                                leadingIcon = { Icon(Icons.Filled.Notifications, null, tint = Theme.accent, modifier = Modifier.size(16.dp)) },
-                                                onClick = { mutedMenuOpen = false; AppPreferences.toggleMuteCourse(name) }
-                                            )
-                                        }
-                                        HorizontalDivider(color = Theme.softLine)
-                                        DropdownMenuItem(
-                                            text = { T("Unmute all", Theme.accent, 14, FontWeight.SemiBold) },
-                                            onClick = {
-                                                mutedMenuOpen = false
-                                                mutedList.forEach { AppPreferences.toggleMuteCourse(it) }
-                                            }
-                                        )
-                                    }
+                            HorizontalDivider(color = Theme.softLine)
+                            DropdownMenuItem(
+                                text = { T("Unmute all", Theme.accent, 14, FontWeight.SemiBold) },
+                                onClick = {
+                                    mutedMenuOpen = false
+                                    mutedList.forEach { AppPreferences.toggleMuteCourse(it) }
                                 }
-                            }
+                            )
                         }
                     }
                 }
+            }
+        }
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val fade = if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / 48f).coerceIn(0f, 1f)
+        Refreshable(onRefresh = { load() }, modifier = Modifier.weight(1f).fillMaxWidth().headerTopFade(20.dp, fade)) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 error?.let { e -> item { T(e, Theme.muted, 13) } }
                 items(groups, key = { it.id }) { g ->
                     val n = g.primary

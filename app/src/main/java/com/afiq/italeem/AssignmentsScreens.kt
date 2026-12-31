@@ -287,7 +287,7 @@ fun AssignmentsTabScreen(go: Go) {
             }
             model.error?.let { e -> T(e, Theme.muted, 13) }
         }
-        HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth().headerTopFade(24.dp)) { page ->
+        HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
             val f = filters[page]
             val groups = remember(model.items, f, model.range) {
                 val out = mutableListOf<Pair<String, MutableList<AssignItem>>>()
@@ -297,9 +297,12 @@ fun AssignmentsTabScreen(go: Go) {
                 }
                 out
             }
-            Refreshable(onRefresh = { model.load(uid) }, modifier = Modifier.fillMaxSize()) {
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val fade = if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / 48f).coerceIn(0f, 1f)
+            Refreshable(onRefresh = { model.load(uid) }, modifier = Modifier.fillMaxSize().headerTopFade(20.dp, fade)) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {

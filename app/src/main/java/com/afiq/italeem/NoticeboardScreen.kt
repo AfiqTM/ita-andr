@@ -340,12 +340,14 @@ fun NoticeboardScreen(go: Go) {
 
     val groups = visible.groupBy { dayGroupLabel(it.relevantDateMillis ?: it.postedAtMillis) }.toList()
 
+    val scroll = rememberScrollState()
+    val fade = (scroll.value / 48f).coerceIn(0f, 1f)
     Refreshable({ DailyInfoStore.scanAnnouncements(app.courses.courses) }, Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxSize()
-                .headerTopFade(24.dp)
-                .verticalScroll(rememberScrollState())
+                .headerTopFade(20.dp, fade)
+                .verticalScroll(scroll)
                 .padding(top = 16.dp, bottom = 16.dp + LocalTabBarInset.current)
                 .animateContentSize(spring(dampingRatio = 0.86f, stiffness = 420f)),
             verticalArrangement = Arrangement.spacedBy(16.dp)

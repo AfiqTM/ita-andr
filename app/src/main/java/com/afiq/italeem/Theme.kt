@@ -580,17 +580,20 @@ fun Modifier.topLine(color: Color = Theme.softLine): Modifier = drawBehind {
     drawLine(color, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
 }
 
-/** Soft top fade mask matching iOS TopFadeMask so scrolling content melts smoothly below headers. */
-fun Modifier.headerTopFade(height: Dp = 24.dp): Modifier =
-    this
+/** Soft top fade mask matching iOS TopFadeMask so scrolling content melts smoothly below headers.
+ *  Pass [amount] = 0f when scrolled to top so headers, buttons, and dates are never dimmed at rest. */
+fun Modifier.headerTopFade(height: Dp = 24.dp, amount: Float = 1f): Modifier {
+    val a = amount.coerceIn(0f, 1f)
+    if (a <= 0.01f) return this
+    return this
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
             val h = height.toPx()
             drawRect(
                 brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.45f to Color.Black.copy(alpha = 0.35f),
+                    0f to Color.Black.copy(alpha = 1f - a),
+                    0.45f to Color.Black.copy(alpha = 1f - 0.65f * a),
                     1f to Color.Black,
                     startY = 0f,
                     endY = h
@@ -599,6 +602,7 @@ fun Modifier.headerTopFade(height: Dp = 24.dp): Modifier =
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
             )
         }
+}
 
 // MARK: - Small building blocks
 
