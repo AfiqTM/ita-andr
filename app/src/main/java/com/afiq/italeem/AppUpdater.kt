@@ -45,6 +45,8 @@ data class AppRelease(
 object AppUpdater {
     private const val LATEST_URL = "https://api.github.com/repos/AfiqTM/ita-andr/releases/latest"
     private const val KEY_DISMISSED_TAG = "updater.dismissedTag"
+    private const val KEY_DISMISSED_AT = "updater.dismissedAt"
+    private const val SNOOZE_MS = 24L * 3600_000L
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -100,6 +102,12 @@ object AppUpdater {
 
     fun dismiss(tag: String) {
         showDialog = false
+        if (!downloading) {
+            Prefs.plain.edit()
+                .putString(KEY_DISMISSED_TAG, tag)
+                .putLong(KEY_DISMISSED_AT, System.currentTimeMillis())
+                .apply()
+        }
     }
 
     suspend fun check(ctx: Context, manual: Boolean = false) {
@@ -166,7 +174,12 @@ object AppUpdater {
                 )
                 available = rel
                 upToDateMessage = null
-                showDialog = true
+                val dismissedTag = Prefs.plain.getString(KEY_DISMISSED_TAG, null)
+                val dismissedAt = Prefs.plain.getLong(KEY_DISMISSED_AT, 0L)
+                val snoozed = dismissedTag == rel.tag && (System.currentTimeMillis() - dismissedAt) < SNOOZE_MS
+                if (manual || !snoozed) {
+                    showDialog = true
+                }
             } else {
                 available = null
                 if (manual) upToDateMessage = "Up to date · v$local"
