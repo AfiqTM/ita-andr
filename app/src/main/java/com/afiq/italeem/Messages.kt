@@ -412,12 +412,21 @@ fun ChatThreadScreen(convIdInitial: Int, toUser: Int?, title: String, type: Int,
                         )
                     }
                     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-                    if (inputFocused) IconButton({ focus.clearFocus() }, Modifier.size(40.dp).clip(CircleShape).background(Theme.surface2)) {
-                        Icon(Icons.Filled.KeyboardHide, "Hide keyboard", tint = Theme.accent)
+                    if (inputFocused) {
+                        Box(
+                            Modifier.size(38.dp).clip(CircleShape).background(Theme.surface2).clickable { focus.clearFocus() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.KeyboardHide, "Hide keyboard", tint = Theme.accent, modifier = Modifier.size(18.dp))
+                        }
                     }
-                    IconButton({ scope.launch { send() } }, Modifier.size(40.dp).clip(CircleShape)
-                        .background(if (canSend) Theme.accent else Theme.muted.copy(alpha = 0.4f)), enabled = canSend) {
-                        Icon(Icons.Filled.ArrowUpward, "Send", tint = Theme.onAccent)
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape)
+                            .background(if (canSend) Theme.accent else Theme.muted.copy(alpha = 0.4f))
+                            .clickable(enabled = canSend) { scope.launch { send() } },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.ArrowUpward, "Send", tint = Theme.onAccent, modifier = Modifier.size(18.dp))
                     }
                 }
             }
