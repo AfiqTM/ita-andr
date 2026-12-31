@@ -670,19 +670,30 @@ fun AttendanceScreen(
                 item { SummaryCard(s, note) }
                 if (s != null && s.records.isNotEmpty()) {
                     item {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            @Composable fun tab(label: String, on: Boolean, click: () -> Unit) =
-                                T(label, if (on) Theme.accent else Theme.txt, 15,
-                                    FontWeight.Medium,
-                                    Modifier.clickable(onClick = click).padding(vertical = 4.dp))
-                            tab("All ${s.records.size}", kindFilter == null) { kindFilter = null }
-                            for (k in AttKind.values()) {
-                                val n = s.count(k)
-                                if (n > 0) tab("${k.label} $n", kindFilter == k) { kindFilter = k }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                @Composable fun tab(label: String, on: Boolean, click: () -> Unit) =
+                                    T(label, if (on) Theme.accent else Theme.txt, 15,
+                                        FontWeight.Medium,
+                                        Modifier.clickable(onClick = click).padding(vertical = 4.dp))
+                                tab("All ${s.records.size}", kindFilter == null) { kindFilter = null }
+                                for (k in AttKind.values()) {
+                                    val n = s.count(k)
+                                    if (n > 0) tab("${k.label} $n", kindFilter == k) { kindFilter = k }
+                                }
                             }
-                            Icon(Ionicons.Filled.SwapVert, "Reverse order", tint = Theme.muted,
-                                modifier = Modifier.clickable { reversed = !reversed })
+                            Icon(
+                                Ionicons.Filled.SwapVert, "Reverse order", tint = Theme.muted,
+                                modifier = Modifier.size(20.dp).clickable { reversed = !reversed }
+                            )
                         }
                     }
                     item {
@@ -878,7 +889,7 @@ private fun RecordRow(
                     }
                 } else {
                     Row(
-                        Modifier.clip(CircleShape).clickable { menuOpen = true }.padding(horizontal = 4.dp, vertical = 2.dp),
+                        Modifier.clip(CircleShape).clickable { menuOpen = true }.padding(start = 6.dp, top = 2.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
