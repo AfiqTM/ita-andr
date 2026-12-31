@@ -5,11 +5,14 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -40,18 +43,32 @@ private object NoticeboardCaptureRunner {
             var foundFresh = false
             // Retry briefly in case Samsung Modes & Routines is still writing/indexing the screenshot.
             repeat(4) { attempt ->
-                val found = findLatestScreenshot(appCtx)
-                if (found != null) {
-                    val (uri, ageSec) = found
-                    val bytes = runCatching {
-                        appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val msFound = findLatestScreenshot(appCtx)
+                val fileFound = findLatestScreenshotFile()
+                val msAge = msFound?.second ?: Long.MAX_VALUE
+                val fileAge = fileFound?.second ?: Long.MAX_VALUE
+
+                var bytes: ByteArray? = null
+                var ageSec = Long.MAX_VALUE
+
+                // If a file on disk is newer than MediaStore (e.g. emulator drag-drop / screenshot), scan & read it directly.
+                if (fileFound != null && fileAge < msAge) {
+                    val f = fileFound.first
+                    runCatching { MediaScannerConnection.scanFile(appCtx, arrayOf(f.absolutePath), null, null) }
+                    bytes = runCatching { if (f.canRead()) f.readBytes() else null }.getOrNull()
+                    if (bytes != null && bytes.isNotEmpty()) ageSec = fileAge
+                }
+                if ((bytes == null || bytes.isEmpty()) && msFound != null) {
+                    bytes = runCatching {
+                        appCtx.contentResolver.openInputStream(msFound.first)?.use { it.readBytes() }
                     }.getOrNull()
-                    if (bytes != null && bytes.isNotEmpty()) {
-                        latestBytes = bytes
-                        if (ageSec <= 15L) {
-                            foundFresh = true
-                            return@repeat
-                        }
+                    if (bytes != null && bytes.isNotEmpty()) ageSec = msAge
+                }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    latestBytes = bytes
+                    if (ageSec <= 15L) {
+                        foundFresh = true
+                        return@repeat
                     }
                 }
                 if (attempt < 3) delay(700L)
@@ -204,6 +221,44 @@ private object NoticeboardCaptureRunner {
             return null
         }
         return fallback
+    }
+
+    private fun findLatestScreenshotFile(): Pair<File, Long>? {
+        val nowSec = System.currentTimeMillis() / 1000L
+        val exts = setOf("png", "jpg", "jpeg", "webp")
+        val screenshotDirs = listOf(
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Screenshots"),
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Screenshots")
+        )
+        val cameraDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Camera")
+
+        fun newestIn(dirs: List<File>): Pair<File, Long>? {
+            var best: File? = null
+            var bestMod = 0L
+            for (d in dirs) {
+                val files = runCatching { d.listFiles() }.getOrNull() ?: continue
+                for (f in files) {
+                    if (!f.isFile || !f.canRead()) continue
+                    if (f.extension.lowercase() !in exts) continue
+                    val m = f.lastModified()
+                    if (m > bestMod) {
+                        bestMod = m
+                        best = f
+                    }
+                }
+            }
+            val b = best ?: return null
+            val ageSec = if (bestMod > 0L) (nowSec - bestMod / 1000L).coerceAtLeast(0L) else Long.MAX_VALUE
+            return b to ageSec
+        }
+
+        val ss = newestIn(screenshotDirs)
+        if (ss != null && ss.second <= 60L) return ss
+        val cam = newestIn(listOf(cameraDir))
+        return when {
+            ss != null && cam != null -> if (ss.second <= cam.second) ss else cam
+            else -> ss ?: cam
+        }
     }
 }
 
