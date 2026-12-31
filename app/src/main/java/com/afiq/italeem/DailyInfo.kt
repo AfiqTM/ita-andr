@@ -190,7 +190,7 @@ object DailyInfoStore {
             val e = DailyEntry(
                 kindRaw = d.kind.raw,
                 courseId = course?.id,
-                courseName = course?.fullname?.let { TimetableText.normalCase(it.substringAfter(" - ").ifEmpty { it }) },
+                courseName = course?.subjectName,
                 summary = d.summary,
                 classDateMillis = d.classDateMillis,
                 startMin = d.startMin,
@@ -264,7 +264,7 @@ object DailyInfoStore {
                                 id = id,
                                 kindRaw = d.kind.raw,
                                 courseId = cand.course.id,
-                                courseName = TimetableText.normalCase(cand.course.fullname),
+                                courseName = cand.course.subjectName,
                                 summary = d.summary,
                                 classDateMillis = d.classDateMillis,
                                 startMin = d.startMin,

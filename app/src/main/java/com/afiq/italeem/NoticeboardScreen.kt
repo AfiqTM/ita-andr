@@ -565,7 +565,7 @@ private fun DailyEntryRow(entry: DailyEntry, showLine: Boolean, onClick: () -> U
                 )
             }
             if (!entry.courseName.isNullOrEmpty()) {
-                T(entry.courseName, Theme.txt, 15, FontWeight.SemiBold)
+                T(cleanSubject(entry.courseName), Theme.txt, 15, FontWeight.SemiBold)
             }
             val whenText = buildString {
                 entry.relevantDateMillis?.let { append(dayGroupLabel(it)) }
@@ -629,7 +629,7 @@ private fun DailyEditDialog(existing: DailyEntry?, courses: List<Course>, onDism
                     base.copy(
                         kindRaw = kind.raw,
                         courseId = selectedCourse?.id ?: base.courseId,
-                        courseName = selectedCourse?.fullname?.let { TimetableText.normalCase(it) } ?: base.courseName,
+                        courseName = selectedCourse?.subjectName ?: base.courseName?.let { cleanSubject(it) },
                         summary = summary.trim().ifBlank { kind.title },
                         venue = venue.trim().takeIf { it.isNotEmpty() },
                         edited = true

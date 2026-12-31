@@ -111,9 +111,9 @@ fun formatSubjectTitle(raw: String): String {
 }
 
 fun cleanSubject(s: String): String {
-    var t = s.replace(Regex("\\b(?:section|sec)\\s*\\d*\\b", RegexOption.IGNORE_CASE), "")
-    t = t.replace(Regex("^\\s*(SEM\\s*\\d+\\s+)?[A-Z]{2,6}\\s*\\d{3,4}\\b"), "")
-    t = t.replace(Regex("\\bSEM\\s*\\d+\\b", RegexOption.IGNORE_CASE), "")
+    var t = s.replace(Regex("\\bSEM\\s*\\d+\\b", RegexOption.IGNORE_CASE), "")
+    t = t.replace(Regex("\\b(?:section|sec)\\s*\\d*\\b", RegexOption.IGNORE_CASE), "")
+    t = t.replace(Regex("^\\s*[A-Za-z]{2,6}\\s*\\d{3,4}[A-Za-z]?\\b"), "")
     t = t.replace(Regex("\\s{2,}"), " ")
     t = t.trim { it.isWhitespace() || it in "-\u2013\u2014:,|()" }
     return formatSubjectTitle(t.ifEmpty { s })
