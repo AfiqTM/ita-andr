@@ -217,7 +217,8 @@ fun RootNav(attachChooser: (SiteBrowser) -> Unit) {
         app.notifs.refresh(uid)
         app.assignments.load(uid)
         tryOrNull { AttendanceSync.refresh(uid) }
-        tryOrNull { AutoAttendance.refreshAndPlan(uid) }   // Auto Attendance: new sessions, then re-arm the one background job
+        val hideAutoAttendance = (app.site?.fullname ?: "").contains("hudha", ignoreCase = true)
+        if (!hideAutoAttendance) tryOrNull { AutoAttendance.refreshAndPlan(uid) }   // Auto Attendance: new sessions, then re-arm the one background job
         tryOrNull { OfflineQueue.flush() }   // changes made offline, if the phone is online now
         // the full offline download (about every 3 days; the app keeps going after you leave the screen)
         OfflineCache.appScope.launch { tryOrNull { OfflinePrefetch.run(uid) } }

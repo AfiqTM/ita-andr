@@ -78,7 +78,10 @@ fun OthersScreen(go: Go) {
                     OtherRow({ TodoBookGlyph() }, "To-Do List", if (pending == 0) "Nothing to do" else "$pending to do", badge = pending) { go(TodoRoute) }
                     OtherRow({ FxGlyph() }, "Final Exam Calculator", "Marks needed in the final exam") { go(CalcRoute) }
                     OtherRow({ DriveGlyph() }, "My Drive", DriveAuth.email ?: "Browse your Google Drive") { go(DriveRoute) }
-                    OtherRow({ OtherIcon(Ionicons.Outlined.CheckCircle) }, "Auto Attendance", AutoAttendanceSummary.subtitle()) { go(AutoAttendanceRoute) }
+                    val hideAutoAttendance = (app.site?.fullname ?: "").contains("hudha", ignoreCase = true)
+                    if (!hideAutoAttendance) {
+                        OtherRow({ OtherIcon(Ionicons.Outlined.CheckCircle) }, "Auto Attendance", AutoAttendanceSummary.subtitle()) { go(AutoAttendanceRoute) }
+                    }
                     OtherRow({ OtherIcon(Ionicons.Outlined.EventAvailable) }, "Study Plan Tracker", StudyPlanSummary.subtitle()) { go(StudyPlanRoute) }
                     OtherRow({ OtherIcon(Ionicons.Outlined.LibraryBooks) }, "Semester Resources", "Academic calendar, weekly calendar, CS study plan", line = false) { go(SemesterResourcesRoute) }
                 }
