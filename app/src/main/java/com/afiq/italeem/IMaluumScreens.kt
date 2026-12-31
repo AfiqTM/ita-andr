@@ -171,8 +171,7 @@ fun IMaluumLinkScreen(onBack: () -> Unit) {
                 .padding(pad)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
-                .animateContentSize(spring(dampingRatio = 0.86f, stiffness = 420f)),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             if (IMaluumStore.isLinked && !editingCreds) {

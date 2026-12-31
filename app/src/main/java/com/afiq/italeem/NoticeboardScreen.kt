@@ -348,8 +348,7 @@ fun NoticeboardScreen(go: Go) {
                 .fillMaxSize()
                 .headerTopFade(20.dp, fade)
                 .verticalScroll(scroll)
-                .padding(top = 16.dp, bottom = 16.dp + LocalTabBarInset.current)
-                .animateContentSize(spring(dampingRatio = 0.86f, stiffness = 420f)),
+                .padding(top = 16.dp, bottom = 16.dp + LocalTabBarInset.current),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header
