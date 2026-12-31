@@ -193,7 +193,7 @@ class NoticeboardCaptureActivity : ComponentActivity() {
             val matchedCourse = DailyRules.matchCourse(text, courses)
             val now = System.currentTimeMillis()
             val aiDrafts = DailyInfoAI.classify(
-                listOf(DailyInfoAI.Item("share", matchedCourse?.subjectName.orEmpty(), text, now))
+                listOf(DailyInfoAI.Item(id = "share", course = matchedCourse?.subjectName.orEmpty(), postedMillis = now, title = "", text = text))
             )["share"]
             val drafts = aiDrafts?.takeIf { it.isNotEmpty() }
                 ?: DailyRules.classify("", text, now)
