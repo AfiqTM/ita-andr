@@ -109,7 +109,7 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
             }
             // content fades out softly as it scrolls up under the tab row (on the Course tab only once it has started scrolling)
             val fadeAmount = courseVis * (scrollDp / 24f).coerceIn(0f, 1f) + (1f - courseVis)
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().topFade(22.dp, fadeAmount), key = { tabs.getOrNull(it)?.name ?: it.toString() }) { i ->
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().topFade(22.dp, fadeAmount), beyondViewportPageCount = 1, key = { tabs.getOrNull(it)?.name ?: it.toString() }) { i ->
                 when (tabs.getOrNull(i) ?: CourseTab.COURSE) {
                     CourseTab.COURSE -> CourseContent(courseId, title, go) { scrollDp = it }
                     CourseTab.PARTICIPANTS -> Participants(courseId, go)
@@ -182,7 +182,7 @@ private fun CourseContent(courseId: Int, title: String, go: Go, onScroll: (Float
             items(sections.filter { it.modules.isNotEmpty() || it.name.isNotEmpty() }, key = { it.id }) { s ->
                 Box(Modifier.padding(horizontal = 16.dp)) { SectionCard(courseId, s, go) }
             }
-            if (loading) item { Spinner() }
+            if (loading && sections.isEmpty()) item { CardSkeleton(3, Modifier.padding(horizontal = 16.dp)) }
         }
     }
 }
@@ -405,7 +405,7 @@ fun ForumScreen(forumId: Int, title: String, onBack: () -> Unit, go: Go) {
                         d.numreplies?.takeIf { it > 0 }?.let { T("$it replies", Theme.accent, 12) }
                     }
                 }
-                if (loading) item { Spinner() }
+                if (loading && items.isEmpty()) item { CardSkeleton(3) }
                 else if (items.isEmpty() && error == null) item { T("No discussions yet.", Theme.muted) }
             }
         }

@@ -853,12 +853,35 @@ fun AppField(
 
 /** Pull-to-refresh wrapper (replaces SwiftUI's .refreshable). */
 @Composable
+fun CardSkeleton(count: Int = 3, modifier: Modifier = Modifier) {
+    val inf = rememberInfiniteTransition(label = "skeleton")
+    val alpha by inf.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "skeletonAlpha"
+    )
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        repeat(count) {
+            Column(
+                Modifier.fillMaxWidth().glowCard().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(Modifier.fillMaxWidth(0.55f).height(14.dp).clip(RoundedCornerShape(6.dp)).background(Theme.surface2.copy(alpha = alpha)))
+                Box(Modifier.fillMaxWidth(0.85f).height(11.dp).clip(RoundedCornerShape(5.dp)).background(Theme.surface2.copy(alpha = alpha * 0.8f)))
+                Box(Modifier.fillMaxWidth(0.4f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Theme.surface2.copy(alpha = alpha * 0.65f)))
+            }
+        }
+    }
+}
+
+@Composable
 fun Refreshable(onRefresh: suspend () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     PullToRefreshBox(
         isRefreshing = refreshing,
-        onRefresh = { scope.launch { refreshing = true; try { onRefresh() } finally { refreshing = false } } },
+        onRefresh = { scope.launch { refreshing = true; try { withContext(OfflineModes.ForceLive) { onRefresh() } } finally { refreshing = false } } },
         modifier = modifier
     ) { content() }
 }

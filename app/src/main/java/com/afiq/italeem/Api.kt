@@ -152,43 +152,38 @@ object MoodleAPI {
     suspend fun raw(fn: String, params: Map<String, Any?> = emptyMap()): String {
         val mode = kotlin.coroutines.coroutineContext[OfflineMode]
         if (mode?.cacheOnly == true) {
-            if (!OfflineCache.isCacheable(fn)) throw java.io.IOException("Not saved")
+            if (!OfflineCache.isMemCacheable(fn)) throw java.io.IOException("Not saved")
             return OfflineCache.fallback(fn, params) ?: throw NoSavedCopy()
         }
         val background = mode?.background == true
-        // writes (submit, mark read, send ...) and uncacheable reads are never shared or answered from disk
-        if (!OfflineCache.isCacheable(fn)) {
+        val forceLive = mode?.forceLive == true
+        // writes (submit, mark read, send ...) and uncacheable reads are never shared or answered from memory/disk
+        if (!OfflineCache.isMemCacheable(fn)) {
             return fetchLive(fn, params).also { if (!background) OfflineCache.markOnline() }
         }
         val key = OfflineCache.key(fn, params)
-        val request = OfflineCache.join(key) { fetchLive(fn, params) }
-
-        // a background job always waits for the site (it exists to refresh the saved copy); so does a call with nothing saved
-        if (background || !OfflineCache.has(fn, params)) {
-            return try {
-                request.await().also { if (!background) OfflineCache.markOnline() }
-            } catch (e: java.io.IOException) {
-                if (background) throw e
-                // no connection: use the last saved answer for read-only calls
-                OfflineCache.fallback(fn, params)?.let { OfflineCache.showing = true; it } ?: throw e
+        val cached = if (!background && !forceLive) {
+            OfflineCache.memGet(key) ?: OfflineCache.fallback(fn, params)?.let {
+                it to (OfflineCache.savedAt(fn, params) ?: 0L)
             }
+        } else null
+
+        // Always-on Stale-While-Revalidate: return cached response immediately (0ms) and refresh silently in background if stale.
+        if (cached != null) {
+            val age = System.currentTimeMillis() - cached.second
+            if (age >= OfflineCache.SWR_TTL_MS) {
+                OfflineCache.markStale(key)
+                OfflineCache.join(key) { fetchLive(fn, params) }
+            }
+            return cached.first
         }
 
+        val request = OfflineCache.join(key) { fetchLive(fn, params) }
         return try {
-            val live = kotlinx.coroutines.withTimeoutOrNull(OfflineQuality.waitLimitMs) { request.await() }
-            if (live != null) {
-                OfflineCache.markOnline()
-                live
-            } else {
-                // too slow: saved copy now, the late answer is saved when it arrives and screens swap to it
-                val old = OfflineCache.fallback(fn, params)
-                if (old != null) {
-                    OfflineCache.markStale(key)
-                    OfflineCache.showing = true
-                    old
-                } else request.await()
-            }
+            request.await().also { if (!background) OfflineCache.markOnline() }
         } catch (e: java.io.IOException) {
+            if (background) throw e
+            // no connection: use the last saved answer for read-only calls
             OfflineCache.fallback(fn, params)?.let { OfflineCache.showing = true; it } ?: throw e
         }
     }

@@ -538,6 +538,15 @@ private object AttendanceBackgroundSubmit {
     }
 }
 
+private object AttendanceCache {
+    data class CachedAtt(val summary: AttSummary, val submitLinks: List<Pair<String, String>>)
+    private val map = HashMap<Int, CachedAtt>()
+    fun get(cmid: Int): CachedAtt? = synchronized(map) { map[cmid] }
+    fun put(cmid: Int, summary: AttSummary, submitLinks: List<Pair<String, String>>) = synchronized(map) {
+        map[cmid] = CachedAtt(summary, submitLinks)
+    }
+}
+
 @Composable
 fun AttendanceScreen(
     cmid: Int, courseId: Int, name: String, url: String,
@@ -546,15 +555,16 @@ fun AttendanceScreen(
     val app = LocalApp.current
     val uid = app.site?.userid ?: 0
     val scope = rememberCoroutineScope()
-    var summary by remember { mutableStateOf<AttSummary?>(null) }
-    var note by remember { mutableStateOf<String?>("Loading attendance...") }
-    var loading by remember { mutableStateOf(true) }
+    val cached = remember(cmid) { AttendanceCache.get(cmid) }
+    var summary by remember(cmid) { mutableStateOf<AttSummary?>(cached?.summary) }
+    var note by remember(cmid) { mutableStateOf<String?>(if (cached != null) null else "Loading attendance...") }
+    var loading by remember(cmid) { mutableStateOf(cached == null) }
     var debugText by remember { mutableStateOf("") }
     var showDebug by remember { mutableStateOf(false) }
     var kindFilter by remember { mutableStateOf<AttKind?>(null) }
     var reversed by remember { mutableStateOf(false) }
     var marks by remember { mutableStateOf(AttMarkStore.load()) }
-    var submitLinks by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var submitLinks by remember(cmid) { mutableStateOf<List<Pair<String, String>>>(cached?.submitLinks ?: emptyList()) }
     var sending by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
 
@@ -602,24 +612,31 @@ fun AttendanceScreen(
                 return
             }
             val s = parseAttendance(html)
-            submitLinks = parseSubmitLinks(html, withView(url, "4"))
+            val links = parseSubmitLinks(html, withView(url, "4"))
+            submitLinks = links
             if (s.rows.isEmpty() && s.records.isEmpty()) {
                 note = "No attendance data found on the page."
                 debugText = DebugLog.text()
                 return
             }
-            // The "all sessions" view may not carry the totals; the course's normal attendance page does.
+            // Fetch fallback views in parallel so missing totals don't stall sequentially.
             if (s.maxPercent == null || s.total == null) {
-                MoodleAPI.attendanceMobileContent(cmid, courseId, uid)?.let { s.mergeMax(parseAttendance(it)) }
-            }
-            if (s.maxPercent == null || s.total == null) {
-                for (v in listOf("5", "")) {   // 5 = all sessions (incl. future); "" = the page's default view
-                    MoodleAPI.fetchHTML(withView(url, v.ifEmpty { null }), uid)?.let { s.mergeMax(parseAttendance(it)) }
-                    if (s.maxPercent != null || s.total != null) break
+                kotlinx.coroutines.coroutineScope {
+                    val mobileDeferred = kotlinx.coroutines.async { MoodleAPI.attendanceMobileContent(cmid, courseId, uid) }
+                    val v5Deferred = kotlinx.coroutines.async { MoodleAPI.fetchHTML(withView(url, "5"), uid) }
+                    val mobile = mobileDeferred.await()
+                    val v5 = v5Deferred.await()
+                    mobile?.let { s.mergeMax(parseAttendance(it)) }
+                    if (s.maxPercent == null || s.total == null) v5?.let { s.mergeMax(parseAttendance(it)) }
+                    if (s.maxPercent == null || s.total == null) {
+                        MoodleAPI.fetchHTML(withView(url, null), uid)?.let { s.mergeMax(parseAttendance(it)) }
+                    }
                 }
             }
             s.fillMax()
             summary = s
+            note = null
+            AttendanceCache.put(cmid, s, links)
             debugText = if (s.maxPercent == null)
                 "Max possible not found. total=${s.total} taken=${s.taken} earned=${s.earned} possible=${s.possible}\n" +
                     DebugLog.text() + "\nPage text: " + s.sample
@@ -711,7 +728,7 @@ fun AttendanceScreen(
                         }
                     }
                 }
-                if (loading) item { Spinner() }
+                if (loading && summary == null) item { CardSkeleton(3) }
                 if (debugText.isNotEmpty()) item {
                     Column {
                         T(if (showDebug) "Details \u25BE" else "Details \u25B8", Theme.muted,

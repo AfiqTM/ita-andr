@@ -52,7 +52,7 @@ import kotlin.coroutines.CoroutineContext
 // (OfflineCache.freshTick). A small pill at the top says "Offline" or "Website is slow / connection unstable".
 
 /** How a call to MoodleAPI.raw behaves; carried in the coroutine context. */
-class OfflineMode(val cacheOnly: Boolean, val background: Boolean) : AbstractCoroutineContextElement(Key) {
+class OfflineMode(val cacheOnly: Boolean, val background: Boolean, val forceLive: Boolean = false) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<OfflineMode>
 }
 
@@ -61,6 +61,8 @@ object OfflineModes {
     val CacheOnly = OfflineMode(cacheOnly = true, background = false)
     /** Background job: always ask the site (no saved-copy shortcut, no pill, no fallback) so the copy gets refreshed */
     val Background = OfflineMode(cacheOnly = false, background = true)
+    /** Pull-to-refresh: bypass SWR cache and fetch live from the site */
+    val ForceLive = OfflineMode(cacheOnly = false, background = false, forceLive = true)
 }
 
 /** Thrown in cache-only mode when nothing is saved. It is a cancellation, so a screen's load simply stops quietly. */
@@ -170,7 +172,24 @@ object OfflineCache {
     // unread counters must always be live.
     private val neverSaved = listOf("autologin", "updates_since", "unread_conversation_counts", "unread_popup_notification_count")
 
-    fun isCacheable(fn: String) = enabled && fn.contains("_get_") && neverSaved.none { fn.contains(it) }
+    private const val MEM_MAX = 120
+    const val SWR_TTL_MS = 45_000L
+    private val memCache = object : LinkedHashMap<String, Pair<String, Long>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, Long>>?): Boolean = size > MEM_MAX
+    }
+
+    fun isMemCacheable(fn: String) = fn.contains("_get_") && neverSaved.none { fn.contains(it) }
+
+    fun memGet(key: String): Pair<String, Long>? = synchronized(memCache) { memCache[key] }
+
+    /** Saves an answer in memory. Returns true when it differs from the previous in-memory copy. */
+    fun memPut(key: String, text: String): Boolean = synchronized(memCache) {
+        val old = memCache[key]?.first
+        memCache[key] = text to System.currentTimeMillis()
+        old != text
+    }
+
+    fun isCacheable(fn: String) = enabled && isMemCacheable(fn)
 
     fun key(fn: String, params: Map<String, Any?>) = fn + params.toString()
 
@@ -183,22 +202,38 @@ object OfflineCache {
 
     /** Saves an answer. Returns true when it differs from the copy that was saved before (or there was none). */
     fun store(fn: String, params: Map<String, Any?>, text: String): Boolean {
-        if (!isCacheable(fn)) return false
+        if (!isMemCacheable(fn)) return false
+        val k = key(fn, params)
+        val memChanged = memPut(k, text)
+        if (!enabled) return memChanged
         return tryOrNull {
-            val f = file(key(fn, params))
+            val f = file(k)
             val old = if (f.exists()) f.readText() else null
             if (old == text) { f.setLastModified(System.currentTimeMillis()); false }   // unchanged: just note it was checked now
             else { f.writeText(text); true }
-        } ?: false
+        } ?: memChanged
     }
 
     fun fallback(fn: String, params: Map<String, Any?>): String? {
-        if (!isCacheable(fn)) return null
-        return tryOrNull { file(key(fn, params)).takeIf { it.exists() }?.readText() }
+        if (!isMemCacheable(fn)) return null
+        val k = key(fn, params)
+        memGet(k)?.let { return it.first }
+        if (!enabled) return null
+        return tryOrNull {
+            file(k).takeIf { it.exists() }?.let { f ->
+                val text = f.readText()
+                synchronized(memCache) { memCache[k] = text to f.lastModified() }
+                text
+            }
+        }
     }
 
-    fun has(fn: String, params: Map<String, Any?>): Boolean =
-        isCacheable(fn) && (tryOrNull { file(key(fn, params)).exists() } ?: false)
+    fun has(fn: String, params: Map<String, Any?>): Boolean {
+        if (!isMemCacheable(fn)) return false
+        val k = key(fn, params)
+        if (memGet(k) != null) return true
+        return enabled && (tryOrNull { file(k).exists() } ?: false)
+    }
 
     /** When the saved answer was last written or confirmed unchanged (ms), null when nothing is saved */
     fun savedAt(fn: String, params: Map<String, Any?>): Long? =
@@ -213,6 +248,7 @@ object OfflineCache {
     }
 
     fun clear() {
+        synchronized(memCache) { memCache.clear() }
         tryOrNull { dir.deleteRecursively() }
         showing = false
         // nothing is saved any more: the next account / switching it on again downloads straight away
@@ -221,10 +257,9 @@ object OfflineCache {
 
     // ---- saved-copy-first ----
 
-    /** Runs `body` once against the saved copy only (instant, silent when nothing is saved), so a screen can show
-     *  last time's data first. Call the real load right after it. */
+    /** Runs `body` once against the saved copy only (memory or disk, instant, silent when nothing is saved), so a screen
+     *  can show last time's data first. Call the real load right after it. */
     suspend fun paint(body: suspend () -> Unit) {
-        if (!enabled) return
         try {
             withContext(OfflineModes.CacheOnly) { body() }
         } catch (e: NoSavedCopy) { /* nothing saved yet: the real load follows */ }
