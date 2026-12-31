@@ -50,7 +50,6 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="Capture to Noticeboard"
-            android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
