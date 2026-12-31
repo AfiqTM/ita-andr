@@ -36,12 +36,18 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
     }
 
     suspend fun signIn(s: Session) {
+        if (!ServerGate.verifySignature(ctxApp)) {
+            throw APIError("This app copy has been modified and cannot sign in.")
+        }
         MoodleAPI.token = s.token
         MoodleAPI.privateToken = s.privateToken
         try {
             val info = MoodleAPI.siteInfo()
-            // Open build: do not block sign-in if the allowlist check denies or is unreachable.
-            tryOrNull { ServerGate.verify(s.token) }
+            when (val gate = ServerGate.verify(s.token)) {
+                is ServerGate.Result.Allowed -> Unit
+                is ServerGate.Result.Denied -> throw APIError(gate.message)
+                is ServerGate.Result.Unreachable -> throw APIError(gate.message)
+            }
             Prefs.saveSite(info)
             site = info
         } catch (e: Exception) {
@@ -57,6 +63,11 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
     }
 
     suspend fun refreshSite() {
+        if (!ServerGate.verifySignature(ctxApp)) {
+            signOut()
+            loginError = "This app copy has been modified."
+            return
+        }
         try {
             val info = MoodleAPI.siteInfo()
             Prefs.saveSite(info)
@@ -67,8 +78,15 @@ class AppState(private val ctxApp: Application) : AndroidViewModel(ctxApp) {
             if (e.isAuth) { signOut(); return }
         } catch (e: Exception) { /* offline: keep cached session */ }
 
-        // Open build: keep the user signed in regardless of allowlist response.
-        tryOrNull { ServerGate.verify(MoodleAPI.token) }
+        // Background allowlist re-check: ONLY sign out on explicit 403 Denied.
+        // Network errors / server downtime keep the user logged in.
+        when (val gate = ServerGate.verify(MoodleAPI.token)) {
+            is ServerGate.Result.Denied -> {
+                signOut()
+                loginError = gate.message
+            }
+            else -> Unit
+        }
     }
 
     /** moodlemobile://token=... coming back from the browser sign-in */
