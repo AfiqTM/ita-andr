@@ -477,7 +477,7 @@ private fun PhotoAccessPromptDialog() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_IMAGES
         else Manifest.permission.READ_EXTERNAL_STORAGE
     }
-    val keySkipped = "photo.perm.skipped"
+    val keySkipped = "photo.perm.skipped.v2"
     var show by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(ctx, perm) != PackageManager.PERMISSION_GRANTED &&
