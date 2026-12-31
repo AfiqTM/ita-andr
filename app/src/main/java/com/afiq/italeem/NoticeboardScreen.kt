@@ -396,8 +396,10 @@ fun NoticeboardScreen(go: Go) {
             DailyToolsRow(go)
 
             // Filter Pills
+            val pillScroll = rememberScrollState()
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    .horizontalEdgeFade(pillScroll).horizontalScroll(pillScroll),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterPill("All", null, kindFilter == null) { kindFilter = null }

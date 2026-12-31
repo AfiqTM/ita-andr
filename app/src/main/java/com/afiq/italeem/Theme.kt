@@ -602,6 +602,45 @@ fun Modifier.headerTopFade(height: Dp = 24.dp, amount: Float = 1f): Modifier {
         }
 }
 
+/** Soft horizontal edge fade mask for horizontally scrollable filter pills and tab rows. */
+fun Modifier.horizontalEdgeFade(scroll: androidx.compose.foundation.ScrollState, width: Dp = 24.dp): Modifier {
+    val max = scroll.maxValue
+    val leftAmt = if (max > 0) (scroll.value / 24f).coerceIn(0f, 1f) else 0f
+    val rightAmt = if (max > 0) ((max - scroll.value) / 24f).coerceIn(0f, 1f) else 0f
+    if (leftAmt <= 0.01f && rightAmt <= 0.01f) return this
+    return this
+        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val w = width.toPx().coerceAtMost(size.width / 2f)
+            if (leftAmt > 0.01f) {
+                drawRect(
+                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        0f to Color.Black.copy(alpha = 1f - leftAmt),
+                        1f to Color.Black,
+                        startX = 0f,
+                        endX = w
+                    ),
+                    size = androidx.compose.ui.geometry.Size(w, size.height),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                )
+            }
+            if (rightAmt > 0.01f) {
+                drawRect(
+                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        0f to Color.Black,
+                        1f to Color.Black.copy(alpha = 1f - rightAmt),
+                        startX = size.width - w,
+                        endX = size.width
+                    ),
+                    topLeft = Offset(size.width - w, 0f),
+                    size = androidx.compose.ui.geometry.Size(w, size.height),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                )
+            }
+        }
+}
+
 // MARK: - Small building blocks
 
 /**
@@ -758,7 +797,8 @@ fun <A> TextTabs(
     items: List<A>, selected: A, label: (A) -> String, onSelect: (A) -> Unit,
     trailing: (@Composable (A) -> Unit)? = null
 ) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+    val scroll = rememberScrollState()
+    Row(Modifier.horizontalEdgeFade(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
         for (i in items) {
             val on = i == selected
             Row(

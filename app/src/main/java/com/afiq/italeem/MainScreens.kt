@@ -697,8 +697,10 @@ fun AlertsScreen(go: Go) {
         }
         if (availableCourses.isNotEmpty() || AppPreferences.mutedCourses.isNotEmpty()) {
             var mutedMenuOpen by remember { mutableStateOf(false) }
+            val pillScroll = rememberScrollState()
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp)
+                    .horizontalEdgeFade(pillScroll).horizontalScroll(pillScroll),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
