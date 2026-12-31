@@ -129,6 +129,7 @@ fun OthersScreen(go: Go) {
                                 }
                             }
                         }) { go(OfflineRoute) }
+                    SyncStatusRow()
                     run {
                         val updCtx = androidx.compose.ui.platform.LocalContext.current
                         val updScope = rememberCoroutineScope()
@@ -146,13 +147,13 @@ fun OthersScreen(go: Go) {
                             subtitle = updSub,
                             middle = {
                                 if (rel != null) CountBadge(1)
-                            }
+                            },
+                            line = false
                         ) {
                             if (rel != null) AppUpdater.openDialog()
                             else updScope.launch { AppUpdater.check(updCtx, manual = true) }
                         }
                     }
-                    SyncStatusRow()
                 }
             }
 
@@ -296,7 +297,7 @@ private fun SyncStatusRow() {
         st is SyncState.Failed -> st.message
         else -> ""
     }
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 11.dp, top = 13.5.dp, bottom = 13.5.dp), verticalAlignment = Alignment.CenterVertically,
+    Row(Modifier.fillMaxWidth().bottomLine().padding(start = 16.dp, end = 11.dp, top = 13.5.dp, bottom = 13.5.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.size(24.dp), Alignment.Center) { OtherIcon(Icons.Outlined.Sync) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

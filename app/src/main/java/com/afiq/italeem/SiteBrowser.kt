@@ -256,7 +256,7 @@ private class SiteClient(
             return
         }
         val creds = IIUMLoginStore.loadItaleemCredentials() ?: return
-        val otp = IIUMLoginStore.currentTotpCode()?.first
+        val otp = IIUMLoginStore.activeOtpForLogin()
         autoLoginActive = true
         lastAutoStepAt = now
         autoLoginSteps++

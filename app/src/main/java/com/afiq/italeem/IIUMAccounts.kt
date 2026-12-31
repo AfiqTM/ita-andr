@@ -33,6 +33,7 @@ object IIUMLoginStore {
     private const val SEC_MATRIC = "iium.italeem.sec.matric"
     private const val SEC_PASSWORD = "iium.italeem.sec.password"
     private const val SEC_TOTP = "iium.italeem.sec.totp"
+    private const val SEC_ONE_TIME_OTP = "iium.italeem.sec.otp"
     private const val MAX_LOGS = 20
 
     var italeemEnabled by mutableStateOf(false)
@@ -40,6 +41,8 @@ object IIUMLoginStore {
     var italeemMatric by mutableStateOf("")
         private set
     var hasTotpSecret by mutableStateOf(false)
+        private set
+    var hasOneTimeOtp by mutableStateOf(false)
         private set
     var italeemLastLoginMillis by mutableStateOf<Long?>(null)
         private set
@@ -55,12 +58,21 @@ object IIUMLoginStore {
         italeemMatric = p.getString(KEY_ITALEEM_MATRIC, "").orEmpty()
         italeemLastLoginMillis = p.getLong(KEY_ITALEEM_LAST, 0L).takeIf { it > 0L }
         val savedSecret = Prefs.secure.getString(SEC_TOTP, "").orEmpty()
+        val savedOtp = Prefs.secure.getString(SEC_ONE_TIME_OTP, "").orEmpty()
         val savedPass = Prefs.secure.getString(SEC_PASSWORD, "").orEmpty()
         hasTotpSecret = savedSecret.isNotEmpty()
+        hasOneTimeOtp = savedOtp.length == 6
         italeemEnabled = p.getBoolean(KEY_ITALEEM_ENABLED, false) && italeemMatric.isNotEmpty() && savedPass.isNotEmpty()
         logs = tryOrNull {
             p.getString(KEY_LOGS, null)?.let { AppJson.decodeFromString(ListSerializer(LoginLogEntry.serializer()), it) }
         } ?: emptyList()
+    }
+
+    /** True if [raw] is a 6-digit Authenticator code (spaces/dashes allowed). */
+    fun isSixDigitCode(raw: String): Boolean {
+        val t = raw.trim()
+        if (t.isEmpty() || !t.all { it.isDigit() || it == ' ' || it == '-' }) return false
+        return t.count { it.isDigit() } == 6
     }
 
     /** Extracts a normalized Base32 secret from either a raw setup key or an otpauth:// URI. */
@@ -81,15 +93,22 @@ object IIUMLoginStore {
     fun saveItaleemCredentials(matric: String, password: String, totpRaw: String) {
         loadIfNeeded()
         val cleanMatric = matric.trim()
-        val cleanSecret = extractBase32Secret(totpRaw)
+        val isOtp = isSixDigitCode(totpRaw)
+        val cleanOtp = if (isOtp) totpRaw.filter { it.isDigit() } else ""
+        val cleanSecret = if (isOtp) "" else extractBase32Secret(totpRaw)
         val se = Prefs.secure.edit()
             .putString(SEC_MATRIC, cleanMatric)
             .putString(SEC_PASSWORD, password)
-        if (cleanSecret.isNotEmpty()) se.putString(SEC_TOTP, cleanSecret) else se.remove(SEC_TOTP)
+        when {
+            isOtp -> se.putString(SEC_ONE_TIME_OTP, cleanOtp).remove(SEC_TOTP)
+            cleanSecret.isNotEmpty() -> se.putString(SEC_TOTP, cleanSecret).remove(SEC_ONE_TIME_OTP)
+            else -> se.remove(SEC_TOTP).remove(SEC_ONE_TIME_OTP)
+        }
         se.apply()
 
         italeemMatric = cleanMatric
         hasTotpSecret = cleanSecret.isNotEmpty()
+        hasOneTimeOtp = isOtp
         italeemEnabled = cleanMatric.isNotEmpty() && password.isNotEmpty()
         Prefs.plain.edit()
             .putBoolean(KEY_ITALEEM_ENABLED, italeemEnabled)
@@ -98,7 +117,11 @@ object IIUMLoginStore {
 
         recordLog(
             service = "iTa'leem",
-            detail = if (hasTotpSecret) "Saved login + Authenticator enabled" else "Saved login enabled",
+            detail = when {
+                hasTotpSecret -> "Saved login + Authenticator key"
+                hasOneTimeOtp -> "Saved login + 2FA code"
+                else -> "Saved login enabled"
+            },
             ok = true
         )
     }
@@ -109,16 +132,22 @@ object IIUMLoginStore {
             .remove(SEC_MATRIC)
             .remove(SEC_PASSWORD)
             .remove(SEC_TOTP)
+            .remove(SEC_ONE_TIME_OTP)
             .apply()
         italeemEnabled = false
         italeemMatric = ""
         hasTotpSecret = false
+        hasOneTimeOtp = false
         Prefs.plain.edit()
             .putBoolean(KEY_ITALEEM_ENABLED, false)
             .remove(KEY_ITALEEM_MATRIC)
             .apply()
         recordLog("iTa'leem", "Saved login removed", true)
     }
+
+    /** Returns the active 6-digit OTP to auto-fill: live TOTP from setup key, or saved 6-digit code. */
+    fun activeOtpForLogin(): String? =
+        currentTotpCode()?.first ?: Prefs.secure.getString(SEC_ONE_TIME_OTP, "")?.takeIf { it.length == 6 }
 
     fun loadItaleemCredentials(): Triple<String, String, String>? {
         val m = Prefs.secure.getString(SEC_MATRIC, "").orEmpty()

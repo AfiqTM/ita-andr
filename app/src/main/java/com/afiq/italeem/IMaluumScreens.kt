@@ -157,10 +157,11 @@ fun IMaluumLinkScreen(onBack: () -> Unit) {
         val pass = password
         val rawTotp = totpKey.trim()
         if (chosenMode == IMaluumMode.AUTO_LOGIN && rawTotp.isNotEmpty()) {
-            val cleaned = IIUMLoginStore.extractBase32Secret(rawTotp)
-            if (cleaned.length < 8) {
+            val validOtp = IIUMLoginStore.isSixDigitCode(rawTotp)
+            val validKey = IIUMLoginStore.extractBase32Secret(rawTotp).length >= 8
+            if (!validOtp && !validKey) {
                 statusError = true
-                statusText = "That Authenticator setup key looks invalid. Paste the Base32 key or otpauth:// URI."
+                statusText = "Enter a 6-digit Authenticator code or Base32 setup key."
                 busy = false
                 return
             }
@@ -171,6 +172,7 @@ fun IMaluumLinkScreen(onBack: () -> Unit) {
                 IMaluumStore.saveCredentials(user, pass)
                 val effectiveTotp = if (rawTotp.isNotEmpty()) rawTotp
                     else IIUMLoginStore.loadItaleemCredentials()?.third.orEmpty()
+                        .ifEmpty { IIUMLoginStore.activeOtpForLogin().orEmpty() }
                 IIUMLoginStore.saveItaleemCredentials(user, pass, effectiveTotp)
             }
             IMaluumStore.setLinked(chosenMode, user)
@@ -244,7 +246,7 @@ fun IMaluumLinkScreen(onBack: () -> Unit) {
                     // Compact status pills for both services
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         val itLabel = when {
-                            IIUMLoginStore.italeemEnabled && IIUMLoginStore.hasTotpSecret -> "iTa'leem · 2FA"
+                            IIUMLoginStore.italeemEnabled && (IIUMLoginStore.hasTotpSecret || IIUMLoginStore.hasOneTimeOtp) -> "iTa'leem · 2FA"
                             IIUMLoginStore.italeemEnabled -> "iTa'leem · On"
                             else -> "iTa'leem · Off"
                         }
@@ -383,10 +385,10 @@ fun IMaluumLinkScreen(onBack: () -> Unit) {
                     AppField(matric, { matric = it }, "Matric no.", modifier = Modifier.fillMaxWidth(), container = Theme.surface2)
                     AppField(password, { password = it }, "Password", modifier = Modifier.fillMaxWidth(), password = true, container = Theme.surface2)
                     if (chosenMode == IMaluumMode.AUTO_LOGIN) {
-                        val keyHint = if (IIUMLoginStore.hasTotpSecret)
-                            "Authenticator key (leave blank to keep current)"
+                        val keyHint = if (IIUMLoginStore.hasTotpSecret || IIUMLoginStore.hasOneTimeOtp)
+                            "Authenticator code / key (leave blank to keep)"
                         else
-                            "Authenticator setup key (iTa'leem 2FA)"
+                            "Authenticator 6-digit code or setup key"
                         AppField(totpKey, { totpKey = it }, keyHint, modifier = Modifier.fillMaxWidth(), container = Theme.surface2)
                         T("Optional — iMa'luum doesn't need this.", Theme.muted, 11)
                     }
