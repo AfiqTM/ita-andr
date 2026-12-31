@@ -1209,22 +1209,24 @@ fun IMaluumFinalExamScreen(onBack: () -> Unit) {
                                         if (meta.isNotEmpty()) T(meta, Theme.muted, 12)
                                     }
                                     if (exam.seat.isNotBlank() && exam.seat.trim() != "-") {
-                                        Canvas(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp)) {
-                                            drawLine(
-                                                color = Theme.line,
-                                                start = Offset(0f, 0f),
-                                                end = Offset(0f, size.height),
-                                                strokeWidth = 1.dp.toPx(),
-                                                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
-                                            )
-                                        }
-                                        Column(
-                                            Modifier.width(68.dp).padding(horizontal = 8.dp, vertical = 14.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center
-                                        ) {
-                                            T("Seat", Theme.muted, 11)
-                                            T(exam.seat.trim(), Theme.accent, 20, FontWeight.Bold)
+                                        Box(Modifier.width(72.dp).fillMaxHeight().background(Theme.accent)) {
+                                            Column(
+                                                Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 14.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center
+                                            ) {
+                                                T("Seat", Theme.onAccent, 11)
+                                                T(exam.seat.trim(), Theme.onAccent, 22, FontWeight.Bold, maxLines = 1)
+                                            }
+                                            Canvas(Modifier.align(Alignment.CenterStart).width(2.dp).fillMaxHeight()) {
+                                                drawLine(
+                                                    color = Theme.bg,
+                                                    start = Offset(size.width / 2f, 0f),
+                                                    end = Offset(size.width / 2f, size.height),
+                                                    strokeWidth = 2.dp.toPx(),
+                                                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+                                                )
+                                            }
                                         }
                                     }
                                 }
