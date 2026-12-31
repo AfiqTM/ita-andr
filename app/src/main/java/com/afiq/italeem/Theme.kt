@@ -761,11 +761,7 @@ fun <A> TextTabs(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    // Reserve SemiBold width so neighbouring tabs never shift when selection changes.
-                    T(label(i), Color.Transparent, 15, FontWeight.SemiBold, heading = true)
-                    T(label(i), if (on) Theme.accent else Theme.txt, 15, if (on) FontWeight.SemiBold else FontWeight.Normal, heading = true)
-                }
+                T(label(i), if (on) Theme.accent else Theme.txt, 15, FontWeight.Medium, heading = true)
                 trailing?.invoke(i)
             }
         }

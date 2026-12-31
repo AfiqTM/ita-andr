@@ -113,7 +113,7 @@ fun UserProfileScreen(userid: Int, courseId: Int, name: String, imageUrl: String
                 Row(Modifier.fillMaxWidth().bottomLine(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                     for (t in ProfTab.values()) {
                         Column(Modifier.width(IntrinsicSize.Max).clickable { tab = t }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            T(t.label, if (tab == t) Theme.accent else Theme.txt, 15, if (tab == t) FontWeight.SemiBold else FontWeight.Normal)
+                            T(t.label, if (tab == t) Theme.accent else Theme.txt, 15, FontWeight.Medium)
                             Spacer(Modifier.height(6.dp))
                             Box(Modifier.height(2.dp).fillMaxWidth().background(if (tab == t) Theme.accent else Color.Transparent))
                         }

@@ -430,7 +430,7 @@ private fun FloatingTabBar(selected: Tab, badge: (Tab) -> Int, onSelect: (Tab) -
                             if (n > 0) Badge(containerColor = Theme.accent, contentColor = Theme.onAccent) { Text(n.toString()) }
                         }) { TabGlyph(t, tint, t.label) }
                         Spacer(Modifier.height(3.dp))
-                        TabLabel(t.label, tint, if (on) FontWeight.SemiBold else FontWeight.Medium, labelSize, fit, t)
+                        TabLabel(t.label, tint, FontWeight.Medium, labelSize, fit, t)
                     }
                 }
             }

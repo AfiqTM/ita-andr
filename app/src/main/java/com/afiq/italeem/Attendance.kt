@@ -674,7 +674,7 @@ fun AttendanceScreen(
                             verticalAlignment = Alignment.CenterVertically) {
                             @Composable fun tab(label: String, on: Boolean, click: () -> Unit) =
                                 T(label, if (on) Theme.accent else Theme.txt, 15,
-                                    if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                    FontWeight.Medium,
                                     Modifier.clickable(onClick = click).padding(vertical = 4.dp))
                             tab("All ${s.records.size}", kindFilter == null) { kindFilter = null }
                             for (k in AttKind.values()) {

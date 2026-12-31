@@ -416,7 +416,7 @@ fun NoticeboardScreen(go: Go) {
                         Modifier.clickable { tabMode = idx }.padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        T(label, if (on) Theme.accent else Theme.muted, 15, if (on) FontWeight.Bold else FontWeight.Normal)
+                        T(label, if (on) Theme.accent else Theme.muted, 15, FontWeight.Medium)
                         Spacer(Modifier.height(3.dp))
                         Box(Modifier.width(if (on) 44.dp else 0.dp).height(2.dp).background(Theme.accent))
                     }
