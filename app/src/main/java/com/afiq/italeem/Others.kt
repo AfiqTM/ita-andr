@@ -294,11 +294,11 @@ private fun SyncStatusRow() {
         }
         when {
             !DriveAuth.signedIn || st is SyncState.NeedsSignIn ->
-                T("Connect", Theme.accent, 16, FontWeight.SemiBold, Modifier.clickable { DriveAuth.signIn() }.padding(4.dp))
+                T("Connect", Theme.accent, 14, FontWeight.SemiBold, Modifier.clickable { DriveAuth.signIn() }.padding(4.dp))
             st is SyncState.Syncing ->
                 CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
             else ->
-                T("Sync now", Theme.accent, 16, FontWeight.SemiBold, Modifier.clickable { DriveSync.syncNow(force = true) }.padding(4.dp))
+                T("Sync now", Theme.accent, 14, FontWeight.SemiBold, Modifier.clickable { DriveSync.syncNow(force = true) }.padding(4.dp))
         }
     }
 }
