@@ -135,46 +135,22 @@ private enum class Tab(val label: String) {
 @Composable
 private fun TabGlyph(tab: Tab, tint: Color, label: String) {
     when (tab) {
-        Tab.ALERTS -> Icon(Icons.Filled.Notifications, label, tint = tint, modifier = Modifier.size(26.dp))
+        Tab.COURSES -> Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_tab_courses), label, tint = tint, modifier = Modifier.size(24.dp))
+        Tab.ALERTS -> Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_tab_alerts), label, tint = tint, modifier = Modifier.size(25.dp))
         Tab.WEBSITE -> Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_website_tab), label, tint = tint, modifier = Modifier.size(26.dp))
-        else -> Canvas(Modifier.size(if (tab == Tab.COURSES) 26.dp else 24.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        Tab.OTHERS -> Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_tab_others), label, tint = tint, modifier = Modifier.size(25.dp))
+        Tab.ASSIGNMENTS -> Canvas(Modifier.size(24.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             val u = size.width / 24f
-            when (tab) {
-                Tab.COURSES -> {
-                    // Exact 4-book Apple SF Symbol books.vertical.fill replica measured from iOS screenshot
-                    val r = CornerRadius(1.0f * u)
-                    // Book 1 (far left, solid, medium-tall)
-                    drawRoundRect(tint, Offset(1.2f * u, 4.7f * u), Size(4.1f * u, 16.8f * u), r)
-                    // Book 2 (second from left, wider, shorter, 2 centered inset horizontal dashes)
-                    drawRoundRect(tint, Offset(6.0f * u, 7.7f * u), Size(6.1f * u, 13.8f * u), r)
-                    drawRoundRect(Color.Black, Offset(7.9f * u, 10.0f * u), Size(2.3f * u, 0.85f * u), CornerRadius(0.42f * u), blendMode = BlendMode.Clear)
-                    drawRoundRect(Color.Black, Offset(7.9f * u, 18.8f * u), Size(2.3f * u, 0.85f * u), CornerRadius(0.42f * u), blendMode = BlendMode.Clear)
-                    // Book 3 (third from left, tallest, solid)
-                    drawRoundRect(tint, Offset(12.9f * u, 2.5f * u), Size(4.3f * u, 19.0f * u), r)
-                    // Book 4 (far right, solid, leaning against Book 3)
-                    rotate(-5.5f, pivot = Offset(17.5f * u, 5.2f * u)) {
-                        drawRoundRect(tint, Offset(17.5f * u, 5.2f * u), Size(3.9f * u, 16.4f * u), r)
-                    }
-                }
-                Tab.ASSIGNMENTS -> {
-                    // solid check circle + empty ring, with a line beside each
-                    drawCircle(tint, 4.2f * u, Offset(6f * u, 6.5f * u))
-                    val chk = Path().apply {
-                        moveTo(3.9f * u, 6.6f * u); lineTo(5.4f * u, 8.1f * u); lineTo(8.1f * u, 5f * u)
-                    }
-                    drawPath(chk, Color.Black, style = Stroke(1.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                        blendMode = BlendMode.Clear)
-                    drawCircle(tint, 3.5f * u, Offset(6f * u, 17.5f * u), style = Stroke(1.8f * u))
-                    drawLine(tint, Offset(12.5f * u, 6.5f * u), Offset(21.5f * u, 6.5f * u), 2.2f * u, StrokeCap.Round)
-                    drawLine(tint, Offset(12.5f * u, 17.5f * u), Offset(21.5f * u, 17.5f * u), 2.2f * u, StrokeCap.Round)
-                }
-                else -> {
-                    // solid circle with three dots punched out
-                    drawCircle(tint, 10.5f * u, Offset(12f * u, 12f * u))
-                    for (dx in listOf(-4.6f, 0f, 4.6f))
-                        drawCircle(Color.Black, 1.45f * u, Offset((12f + dx) * u, 12f * u), blendMode = BlendMode.Clear)
-                }
+            // solid check circle + empty ring, with a line beside each
+            drawCircle(tint, 4.2f * u, Offset(6f * u, 6.5f * u))
+            val chk = Path().apply {
+                moveTo(3.9f * u, 6.6f * u); lineTo(5.4f * u, 8.1f * u); lineTo(8.1f * u, 5f * u)
             }
+            drawPath(chk, Color.Black, style = Stroke(1.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                blendMode = BlendMode.Clear)
+            drawCircle(tint, 3.5f * u, Offset(6f * u, 17.5f * u), style = Stroke(1.8f * u))
+            drawLine(tint, Offset(12.5f * u, 6.5f * u), Offset(21.5f * u, 6.5f * u), 2.2f * u, StrokeCap.Round)
+            drawLine(tint, Offset(12.5f * u, 17.5f * u), Offset(21.5f * u, 17.5f * u), 2.2f * u, StrokeCap.Round)
         }
     }
 }
