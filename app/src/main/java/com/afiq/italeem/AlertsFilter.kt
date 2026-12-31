@@ -44,20 +44,29 @@ object AlertsFilter {
         return false
     }
 
-    /** Matches a notification against a subject label (either a Course.subjectName or a fallback code like "BIIT 2301"). */
+    /** Matches a notification against a subject label (either a Course.subjectName, a Timetable title, or a fallback code like "BICS 2303"). */
     fun matchesSubject(n: Notif, label: String, courses: List<Course>): Boolean {
         val trimmed = label.trim()
         if (trimmed.isEmpty()) return false
         if (courses.any { it.subjectName.equals(trimmed, ignoreCase = true) && matchesCourse(n, it) }) return true
         val hay = haystack(n)
+        val hayCompact = hay.replace(nonAlnumRe, "")
         val lower = trimmed.lowercase()
         if (hay.contains(lower)) return true
         val compact = lower.replace(nonAlnumRe, "")
-        if (compact.length >= 6 && hay.replace(nonAlnumRe, "").contains(compact)) return true
+        if (compact.length >= 6 && hayCompact.contains(compact)) return true
+        val ttMatches = IMaluumStore.defaultSchedule?.timetable?.classes.orEmpty()
+            .filter { formatSubjectTitle(it.title).equals(trimmed, ignoreCase = true) }
+        for (tt in ttMatches) {
+            val code = tt.code.lowercase().trim()
+            if (code.length >= 4 && hay.contains(code)) return true
+            val codeCompact = code.replace(nonAlnumRe, "")
+            if (codeCompact.length >= 6 && hayCompact.contains(codeCompact)) return true
+        }
         return false
     }
 
-    /** Returns sorted subject names that appear in [items], plus fallback course codes for unmatched alerts. */
+    /** Returns sorted subject names that appear in [items], resolving unmatched course codes via Timetable when possible. */
     fun availableSubjects(items: List<Notif>, courses: List<Course>): List<String> {
         val seen = linkedMapOf<String, String>()
         for (c in courses) {
@@ -66,11 +75,17 @@ object AlertsFilter {
                 if (key !in seen) seen[key] = c.subjectName
             }
         }
+        val ttClasses = IMaluumStore.defaultSchedule?.timetable?.classes.orEmpty()
         for (n in items) {
             if (courses.any { matchesCourse(n, it) }) continue
             val raw = listOfNotNull(n.subject, n.smallmessage, n.fullmessage).joinToString(" ")
             for (m in codeRe.findAll(raw)) {
-                val label = "${m.groupValues[1]} ${m.groupValues[2]}"
+                val codeLabel = "${m.groupValues[1]} ${m.groupValues[2]}"
+                val codeCompact = codeLabel.lowercase().replace(nonAlnumRe, "")
+                val resolvedTitle = ttClasses.firstOrNull {
+                    it.code.lowercase().replace(nonAlnumRe, "") == codeCompact && it.title.isNotBlank()
+                }?.let { formatSubjectTitle(it.title) }
+                val label = resolvedTitle ?: codeLabel
                 val key = label.lowercase()
                 if (key !in seen) seen[key] = label
             }

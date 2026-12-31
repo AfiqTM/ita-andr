@@ -623,7 +623,12 @@ fun AlertsScreen(go: Go) {
     val app = LocalApp.current
     val badge = app.notifs
     val uid = app.site?.userid ?: 0
-    LaunchedEffect(Unit) { AppPreferences.loadIfNeeded(); CourseCatalog.loadIfNeeded() }
+    LaunchedEffect(Unit) {
+        AppPreferences.loadIfNeeded()
+        IMaluumStore.loadIfNeeded()
+        CourseCatalog.loadIfNeeded()
+        if (app.courses.allCourses.isEmpty()) app.courses.loadAll()
+    }
     var items by remember { mutableStateOf<List<Notif>>(emptyList()) }
     val readIds = remember { mutableStateListOf<Int>() }
     val expandedGroups = remember { mutableStateListOf<String>() }
@@ -635,11 +640,14 @@ fun AlertsScreen(go: Go) {
 
     fun isRead(n: Notif) = n.read == true || n.id in readIds
     val unread = items.count { !isRead(it) }
+    val knownCourses = remember(CourseCatalog.courses.size, app.courses.allCourses.size, app.courses.courses.size) {
+        (CourseCatalog.courses + app.courses.allCourses + app.courses.courses).distinctBy { it.id }
+    }
     val mutedCourses = AppPreferences.mutedCourses.filter { it.isNotBlank() }
-    val groups = remember(items, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads, AppPreferences.mutedCourses, onlyUnread, courseFilter, readIds.size, CourseCatalog.courses.size) {
+    val groups = remember(items, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads, AppPreferences.mutedCourses, onlyUnread, courseFilter, readIds.size, knownCourses.size) {
         val visible = items.filter { n ->
-            mutedCourses.none { AlertsFilter.matchesSubject(n, it, CourseCatalog.courses) } &&
-                (courseFilter == null || AlertsFilter.matchesSubject(n, courseFilter!!, CourseCatalog.courses))
+            mutedCourses.none { AlertsFilter.matchesSubject(n, it, knownCourses) } &&
+                (courseFilter == null || AlertsFilter.matchesSubject(n, courseFilter!!, knownCourses))
         }
         AlertsFilter.group(visible, AppPreferences.dedupeAlerts, AppPreferences.stackAlertThreads)
             .filter { g -> !onlyUnread || g.allItems.any { !isRead(it) } }
@@ -683,8 +691,8 @@ fun AlertsScreen(go: Go) {
                 modifier = Modifier.clickable { scope.launch { markAllRead() } }.padding(8.dp))
         }
         Refreshable(onRefresh = { load() }, modifier = Modifier.weight(1f).fillMaxWidth().headerTopFade(24.dp)) {
-            val availableCourses = remember(items, CourseCatalog.courses.size) {
-                AlertsFilter.availableSubjects(items, CourseCatalog.courses)
+            val availableCourses = remember(items, knownCourses.size) {
+                AlertsFilter.availableSubjects(items, knownCourses)
             }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (availableCourses.isNotEmpty() || AppPreferences.mutedCourses.isNotEmpty()) {
@@ -767,7 +775,7 @@ fun AlertsScreen(go: Go) {
                     val r = g.allItems.all { isRead(it) }
                     val isExpanded = g.id in expandedGroups
                     var cardMenu by remember { mutableStateOf(false) }
-                    val matchedCourse = CourseCatalog.courses.firstOrNull { AlertsFilter.matchesCourse(n, it) }?.subjectName
+                    val matchedCourse = knownCourses.firstOrNull { AlertsFilter.matchesCourse(n, it) }?.subjectName
                     Box {
                         Column(Modifier.fillMaxWidth().glowCard()) {
                             Column(
