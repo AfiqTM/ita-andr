@@ -138,6 +138,7 @@ object DailyInfoStore {
             runCatching { json.decodeFromString<Map<String, String>>(it).toMutableMap() }.getOrNull()
         } ?: mutableMapOf()
         lastSeenAt = Prefs.plain.getLong(KEY_LAST_SEEN, 0L)
+        runCatching { Notifier.scheduleNoticeboard(entries) }
     }
 
     fun markAllSeen() {
@@ -152,6 +153,7 @@ object DailyInfoStore {
             .putString(KEY, json.encodeToString(entries))
             .putString(KEY_PROCESSED, json.encodeToString(processed))
             .apply()
+        runCatching { Notifier.scheduleNoticeboard(entries) }
     }
 
     fun upsert(e: DailyEntry) {

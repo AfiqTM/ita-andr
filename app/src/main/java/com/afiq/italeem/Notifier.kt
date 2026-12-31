@@ -95,6 +95,76 @@ object Notifier {
         })
     }
 
+    /** 1 hour before each upcoming Noticeboard entry (falls back to 8:00 AM if no start time is set). */
+    fun scheduleNoticeboard(items: List<DailyEntry>) {
+        val ctx = Prefs.appContext
+        val wm = WorkManager.getInstance(ctx)
+        val prefix = "notice.1h."
+        val setKey = "sched.$prefix"
+        stringSet(setKey).forEach { wm.cancelUniqueWork(prefix + it) }
+
+        val now = System.currentTimeMillis() / 1000L
+        val done = stringSet("notice.1h.done")
+            .filter { (it.substringAfterLast('@').toLongOrNull() ?: 0L) > now }
+            .toMutableSet()
+        val scheduled = mutableSetOf<String>()
+        val timeFmt = DateFormat.getTimeInstance(DateFormat.SHORT)
+
+        val upcoming = items
+            .asSequence()
+            .filter { !it.hidden && it.relevantDateMillis != null }
+            .mapNotNull { e ->
+                val dayMs = e.relevantDateMillis ?: return@mapNotNull null
+                val startMin = if (e.newDateMillis != null) (e.newStartMin ?: e.startMin) else e.startMin
+                val eventSec = (dayMs + (startMin ?: (8 * 60)) * 60_000L) / 1000L
+                if (eventSec <= now) return@mapNotNull null
+                Triple(e, eventSec, startMin != null)
+            }
+            .sortedBy { it.second }
+            .take(MAX_PER_TYPE)
+            .toList()
+
+        for ((e, eventSec, hasTime) in upcoming) {
+            val doneKey = "$prefix${e.id}@$eventSec"
+            val fireAt = eventSec - 3600L
+            val delay: Long
+            val title: String
+            if (fireAt > now) {
+                delay = fireAt - now
+                title = "${e.kind.title} in 1 hour"
+                done.add(doneKey)
+            } else {
+                if (doneKey in done) continue
+                delay = 5L
+                title = "${e.kind.title} soon"
+                done.add(doneKey)
+            }
+            val parts = listOfNotNull(
+                e.courseName?.takeIf { it.isNotBlank() }?.let { cleanSubject(it) },
+                e.summary.takeIf { it.isNotBlank() },
+                e.venue?.takeIf { it.isNotBlank() }
+            ).distinct()
+            val bodyBase = parts.joinToString(" \u00B7 ").ifEmpty { e.kind.title }
+            val body = if (hasTime) "$bodyBase \u00B7 ${timeFmt.format(Date(eventSec * 1000L))}" else bodyBase
+            val data = Data.Builder()
+                .putString("id", prefix + e.id)
+                .putString("channel", CH_DUE)
+                .putString("title", title)
+                .putString("body", body)
+                .build()
+            wm.enqueueUniqueWork(
+                prefix + e.id,
+                ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<NotifyWorker>()
+                    .setInitialDelay(delay, TimeUnit.SECONDS)
+                    .setInputData(data)
+                    .build()
+            )
+            scheduled.add(e.id)
+        }
+        plain.edit().putStringSet(setKey, scheduled).putStringSet("notice.1h.done", done).apply()
+    }
+
     private fun stringSet(key: String): MutableSet<String> = (plain.getStringSet(key, emptySet()) ?: emptySet()).toMutableSet()
 
     private fun schedule(prefix: String, entries: List<Entry>) {
@@ -252,9 +322,9 @@ object Notifier {
 
     fun resetState() {
         val wm = WorkManager.getInstance(Prefs.appContext)
-        for (prefix in listOf("due.todo.", "due.assign.")) stringSet("sched.$prefix").forEach { wm.cancelUniqueWork(prefix + it) }
+        for (prefix in listOf("due.todo.", "due.assign.", "notice.1h.")) stringSet("sched.$prefix").forEach { wm.cancelUniqueWork(prefix + it) }
         val e = plain.edit()
-        plain.all.keys.filter { it.startsWith("sched.") || it == "due.done" || it == "notif.lastId" || it == "msg.seen" }
+        plain.all.keys.filter { it.startsWith("sched.") || it == "due.done" || it == "notice.1h.done" || it == "notif.lastId" || it == "msg.seen" }
             .forEach { e.remove(it) }
         e.apply()
     }
