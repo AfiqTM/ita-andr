@@ -14,6 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -621,9 +623,9 @@ fun AttendanceScreen(
             }
             // Fetch fallback views in parallel so missing totals don't stall sequentially.
             if (s.maxPercent == null || s.total == null) {
-                kotlinx.coroutines.coroutineScope {
-                    val mobileDeferred = kotlinx.coroutines.async { MoodleAPI.attendanceMobileContent(cmid, courseId, uid) }
-                    val v5Deferred = kotlinx.coroutines.async { MoodleAPI.fetchHTML(withView(url, "5"), uid) }
+                coroutineScope {
+                    val mobileDeferred = async { MoodleAPI.attendanceMobileContent(cmid, courseId, uid) }
+                    val v5Deferred = async { MoodleAPI.fetchHTML(withView(url, "5"), uid) }
                     val mobile = mobileDeferred.await()
                     val v5 = v5Deferred.await()
                     mobile?.let { s.mergeMax(parseAttendance(it)) }
