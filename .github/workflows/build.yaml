@@ -54,7 +54,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" app/build/outputs/apk/release/*.apk --clobber
           else
-            gh release create "$TAG" app/build/outputs/apk/release/*.apk --title "$TAG" --generate-notes
+            gh release create "$TAG" app/build/outputs/apk/release/*.apk --title "$TAG" --notes ""
           fi
 
       - name: Upload build log (on failure)
