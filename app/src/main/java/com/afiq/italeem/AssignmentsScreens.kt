@@ -654,12 +654,15 @@ fun AssignmentScreen(courseId: Int, cmid: Int, name: String, url: String, onBack
                                 Modifier.fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .drawBehind {
-                                        val sw = 1.dp.toPx()
+                                        val sw = 1.25.dp.toPx()
+                                        val half = sw / 2f
                                         val r = 12.dp.toPx()
                                         drawRoundRect(
-                                            color = Theme.accent.copy(alpha = 0.35f),
-                                            cornerRadius = CornerRadius(r, r),
-                                            style = Stroke(width = sw, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+                                            color = Theme.accent.copy(alpha = 0.55f),
+                                            topLeft = androidx.compose.ui.geometry.Offset(half, half),
+                                            size = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw),
+                                            cornerRadius = CornerRadius(r - half, r - half),
+                                            style = Stroke(width = sw, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
                                         )
                                     }
                                     .clickable { picker.launch(arrayOf("*/*")) }
