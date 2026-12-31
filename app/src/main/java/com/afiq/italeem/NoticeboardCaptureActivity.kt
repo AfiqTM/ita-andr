@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
 /**
  * Translucent quick-capture entry point triggered by:
  *  - App shortcut / deep link: `italeem://capture` (reads newest screenshot)
- *  - Android share sheet: `ACTION_SEND` with `image/*` or `text/plain`
+ *  - Android share sheet: `ACTION_SEND` with images or `text/plain`
  * Classifies the announcement, saves it to Noticeboard, shows a confirmation Toast, and finishes.
  */
 class NoticeboardCaptureActivity : ComponentActivity() {
