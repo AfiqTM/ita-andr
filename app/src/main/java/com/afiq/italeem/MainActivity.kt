@@ -539,26 +539,34 @@ private fun PhotoAccessPromptDialog() {
                 }
             }
         },
-        dismissButton = {
-            TextButton(onClick = {
-                Prefs.plain.edit().putBoolean(keySkipped, true).apply()
-                show = false
-            }) {
-                T("Skip", Theme.muted, 14)
-            }
-        },
         confirmButton = {
-            Box(
-                Modifier
-                    .clip(CircleShape)
-                    .background(Theme.accent)
-                    .clickable {
-                        show = false
-                        launcher.launch(perm)
-                    }
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            Row(
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                T("Allow access", Theme.onAccent, 14, FontWeight.SemiBold)
+                Box(
+                    Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            Prefs.plain.edit().putBoolean(keySkipped, true).apply()
+                            show = false
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    T("Skip", Theme.muted, 14)
+                }
+                Box(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(Theme.accent)
+                        .clickable {
+                            show = false
+                            launcher.launch(perm)
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    T("Allow access", Theme.onAccent, 14, FontWeight.SemiBold)
+                }
             }
         }
     )
