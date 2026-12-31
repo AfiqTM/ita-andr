@@ -137,25 +137,26 @@ private fun TabGlyph(tab: Tab, tint: Color, label: String) {
     when (tab) {
         Tab.ALERTS -> Icon(Icons.Filled.Notifications, label, tint = tint, modifier = Modifier.size(26.dp))
         Tab.WEBSITE -> Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_website_tab), label, tint = tint, modifier = Modifier.size(26.dp))
-        else -> Canvas(Modifier.size(24.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        else -> Canvas(Modifier.size(if (tab == Tab.COURSES) 26.dp else 24.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             val u = size.width / 24f
             when (tab) {
                 Tab.COURSES -> {
-                    // iOS SF Symbol books.vertical.fill: 3 solid spines with clear horizontal bands, right book leaning
-                    val r = CornerRadius(1.0f * u)
-                    // Book 1 (left, vertical, medium)
-                    drawRoundRect(tint, Offset(2.4f * u, 5.2f * u), Size(4.4f * u, 15.6f * u), r)
-                    drawRect(Color.Black, Offset(2.4f * u, 8.0f * u), Size(4.4f * u, 1.15f * u), blendMode = BlendMode.Clear)
-                    drawRect(Color.Black, Offset(2.4f * u, 17.6f * u), Size(4.4f * u, 1.15f * u), blendMode = BlendMode.Clear)
-                    // Book 2 (middle, vertical, taller)
-                    drawRoundRect(tint, Offset(8.0f * u, 3.0f * u), Size(4.6f * u, 17.8f * u), r)
-                    drawRect(Color.Black, Offset(8.0f * u, 6.0f * u), Size(4.6f * u, 1.15f * u), blendMode = BlendMode.Clear)
-                    drawRect(Color.Black, Offset(8.0f * u, 17.6f * u), Size(4.6f * u, 1.15f * u), blendMode = BlendMode.Clear)
-                    // Book 3 (right, leaning against middle book)
-                    rotate(-14f, pivot = Offset(13.8f * u, 4.6f * u)) {
-                        drawRoundRect(tint, Offset(13.8f * u, 4.6f * u), Size(4.4f * u, 16.0f * u), r)
-                        drawRect(Color.Black, Offset(13.8f * u, 7.4f * u), Size(4.4f * u, 1.15f * u), blendMode = BlendMode.Clear)
-                        drawRect(Color.Black, Offset(13.8f * u, 17.4f * u), Size(4.4f * u, 1.15f * u), blendMode = BlendMode.Clear)
+                    // iOS SF Symbol books.vertical.fill: 3 thicker spines, hairline cutouts, bottom-aligned leaning right book
+                    val r = CornerRadius(1.25f * u)
+                    val band = 0.7f * u
+                    // Book 1 (left, vertical, medium-tall)
+                    drawRoundRect(tint, Offset(2.0f * u, 4.6f * u), Size(5.0f * u, 16.4f * u), r)
+                    drawRect(Color.Black, Offset(2.0f * u, 7.4f * u), Size(5.0f * u, band), blendMode = BlendMode.Clear)
+                    drawRect(Color.Black, Offset(2.0f * u, 17.8f * u), Size(5.0f * u, band), blendMode = BlendMode.Clear)
+                    // Book 2 (middle, vertical, tallest)
+                    drawRoundRect(tint, Offset(8.0f * u, 2.4f * u), Size(5.2f * u, 18.6f * u), r)
+                    drawRect(Color.Black, Offset(8.0f * u, 5.4f * u), Size(5.2f * u, band), blendMode = BlendMode.Clear)
+                    drawRect(Color.Black, Offset(8.0f * u, 17.8f * u), Size(5.2f * u, band), blendMode = BlendMode.Clear)
+                    // Book 3 (right, leaning outward to the right, bottom flush with Books 1 & 2)
+                    rotate(-15f, pivot = Offset(14.0f * u, 4.4f * u)) {
+                        drawRoundRect(tint, Offset(14.0f * u, 4.4f * u), Size(5.0f * u, 17.2f * u), r)
+                        drawRect(Color.Black, Offset(14.0f * u, 7.2f * u), Size(5.0f * u, band), blendMode = BlendMode.Clear)
+                        drawRect(Color.Black, Offset(14.0f * u, 18.2f * u), Size(5.0f * u, band), blendMode = BlendMode.Clear)
                     }
                 }
                 Tab.ASSIGNMENTS -> {
