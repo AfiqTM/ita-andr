@@ -201,29 +201,29 @@ internal fun FloatingTabBar(
     val liveGlass = captureBackdrop && backdropLayer != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     val labelSize = if (ThemeStore.theme == AppTheme.RED_DEAD) 10 else 11
-    val shape = RoundedCornerShape(32.dp)
-    val pillShape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(30.dp)
+    val pillShape = RoundedCornerShape(26.dp)
 
     val glassTint = when {
-        isLight -> Color.White.copy(alpha = if (liveGlass) 0.58f else 0.88f)
-        isTerminal -> Theme.surface.copy(alpha = if (liveGlass) 0.62f else 0.90f)
-        else -> Color(0xFF141414).copy(alpha = if (liveGlass) 0.56f else 0.88f)
+        isLight -> Color.White.copy(alpha = if (liveGlass) 0.34f else 0.82f)
+        isTerminal -> Theme.surface.copy(alpha = if (liveGlass) 0.36f else 0.82f)
+        else -> Color(0xFF0A0A0A).copy(alpha = if (liveGlass) 0.28f else 0.78f)
     }
 
     val specularDome = if (isLight) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.45f),
-                Color.White.copy(alpha = 0.08f),
-                Color.Black.copy(alpha = 0.04f)
+                Color.White.copy(alpha = 0.28f),
+                Color.White.copy(alpha = 0.04f),
+                Color.Black.copy(alpha = 0.03f)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.03f),
-                Color.Black.copy(alpha = 0.12f)
+                Color.White.copy(alpha = 0.07f),
+                Color.Transparent,
+                Color.Black.copy(alpha = 0.06f)
             )
         )
     }
@@ -231,17 +231,17 @@ internal fun FloatingTabBar(
     val rimBorder = if (isLight) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.95f),
-                Color.Black.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.55f)
+                Color.White.copy(alpha = 0.75f),
+                Color.Black.copy(alpha = 0.06f),
+                Color.White.copy(alpha = 0.45f)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.34f),
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.18f)
+                Color.White.copy(alpha = 0.18f),
+                Color.White.copy(alpha = 0.05f),
+                Color.White.copy(alpha = 0.10f)
             )
         )
     }
@@ -249,15 +249,15 @@ internal fun FloatingTabBar(
     val lensFill = if (isLight) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.92f),
-                Color.White.copy(alpha = 0.68f)
+                Color.Black.copy(alpha = if (isDragging) 0.10f else 0.07f),
+                Color.Black.copy(alpha = if (isDragging) 0.07f else 0.05f)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.22f),
-                Theme.accent.copy(alpha = 0.14f)
+                Color.White.copy(alpha = if (isDragging) 0.17f else 0.13f),
+                Color.White.copy(alpha = if (isDragging) 0.11f else 0.08f)
             )
         )
     }
@@ -265,15 +265,15 @@ internal fun FloatingTabBar(
     val lensRim = if (isLight) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 1f),
-                Color.Black.copy(alpha = 0.08f)
+                Color.White.copy(alpha = 0.65f),
+                Color.Black.copy(alpha = 0.05f)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.42f),
-                Theme.accent.copy(alpha = 0.18f)
+                Color.White.copy(alpha = 0.22f),
+                Color.White.copy(alpha = 0.04f)
             )
         )
     }
@@ -281,10 +281,10 @@ internal fun FloatingTabBar(
     val glassEffect: RenderEffect? = if (liveGlass && barSizePx.width > 0 && barSizePx.height > 0) {
         remember(barSizePx, isLight) {
             with(density) {
-                val blurPx = 18.dp.toPx()
-                val cornerPx = 32.dp.toPx()
-                val refractPx = 10.dp.toPx()
-                val dispersionPx = 1.6.dp.toPx()
+                val blurPx = 12.dp.toPx()
+                val cornerPx = 30.dp.toPx()
+                val refractPx = 7.dp.toPx()
+                val dispersionPx = 1.0.dp.toPx()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     createLiquidGlassEffect(
                         widthPx = barSizePx.width.toFloat(),
@@ -307,7 +307,7 @@ internal fun FloatingTabBar(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 10.dp)
+            .padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 10.dp)
     ) {
         Box(
             Modifier
@@ -317,10 +317,10 @@ internal fun FloatingTabBar(
                     barSizePx = coords.size
                 }
                 .shadow(
-                    elevation = 14.dp,
+                    elevation = 8.dp,
                     shape = shape,
-                    ambientColor = Color.Black.copy(alpha = 0.45f),
-                    spotColor = Color.Black.copy(alpha = 0.55f)
+                    ambientColor = Color.Black.copy(alpha = 0.28f),
+                    spotColor = Color.Black.copy(alpha = 0.36f)
                 )
                 .clip(shape)
         ) {
@@ -355,8 +355,8 @@ internal fun FloatingTabBar(
             BoxWithConstraints(
                 Modifier
                     .fillMaxWidth()
-                    .border(1.dp, rimBorder, shape)
-                    .padding(4.dp)
+                    .border(0.75.dp, rimBorder, shape)
+                    .padding(3.dp)
             ) {
                 val slot = maxWidth / tabs.size
                 val slotPx = with(density) { slot.toPx() }.coerceAtLeast(1f)
@@ -377,15 +377,9 @@ internal fun FloatingTabBar(
                         .width(slot)
                         .height(TabHeight)
                         .padding(horizontal = 2.dp)
-                        .shadow(
-                            elevation = if (isDragging) 8.dp else 4.dp,
-                            shape = pillShape,
-                            ambientColor = Color.Black.copy(alpha = if (isLight) 0.14f else 0.35f),
-                            spotColor = Color.Black.copy(alpha = if (isLight) 0.18f else 0.45f)
-                        )
                         .clip(pillShape)
                         .background(lensFill)
-                        .border(0.75.dp, lensRim, pillShape)
+                        .border(0.5.dp, lensRim, pillShape)
                 )
 
                 val visualSelectedIdx = (if (isDragging) dragFraction else selectedIdx.toFloat())

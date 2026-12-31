@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -87,14 +88,29 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
         Column(Modifier.fillMaxSize()) {
             // status bar + back button + tab row share one cover that fades in as the photo scrolls away
             Column(Modifier.fillMaxWidth().background(Theme.bg.copy(alpha = solid)).statusBarsPadding()) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Theme.accent)
+                Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp)) {
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterStart)
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (ThemeStore.theme.light) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.10f))
+                            .border(0.75.dp, if (ThemeStore.theme.light) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.16f), CircleShape)
+                            .clickable(onClick = onBack),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", tint = Theme.txt, modifier = Modifier.size(22.dp))
                     }
-                    ScreenTitle(title.replace("_", " "), Modifier.weight(1f).padding(end = 16.dp))
+                    T(
+                        title.replace("_", " ").decodedEntities,
+                        Theme.txt,
+                        17,
+                        FontWeight.SemiBold,
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 48.dp),
+                        maxLines = 1,
+                        clip = true,
+                        heading = true
+                    )
                 }
                 Row(Modifier.horizontalScroll(headScroll).padding(horizontal = 24.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
