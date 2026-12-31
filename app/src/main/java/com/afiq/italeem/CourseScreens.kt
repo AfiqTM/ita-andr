@@ -115,8 +115,12 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
                     tabs.forEachIndexed { i, t ->
                         Row(Modifier.clickable { scope.launch { pager.animateScrollToPage(i) } }, verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            T(t.label, if (current == i) Theme.accent else Theme.muted, 17,
-                                if (current == i) FontWeight.SemiBold else FontWeight.Normal, heading = true)
+                            Box(contentAlignment = Alignment.Center) {
+                                // Reserve SemiBold width so neighbouring tabs never shift when selection changes.
+                                T(t.label, Color.Transparent, 17, FontWeight.SemiBold, heading = true)
+                                T(t.label, if (current == i) Theme.accent else Theme.muted, 17,
+                                    if (current == i) FontWeight.SemiBold else FontWeight.Normal, heading = true)
+                            }
                             if (t == CourseTab.TODO) CountBadge(todoCount)
                         }
                     }

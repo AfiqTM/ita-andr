@@ -102,7 +102,7 @@ object AppPreferences {
 fun PreferencesScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) { AppPreferences.loadIfNeeded() }
 
-    DetailScaffold("Preferences", onBack) { pad ->
+    DetailScaffold("Settings", onBack) { pad ->
         val scroll = rememberScrollState()
         val fade = (scroll.value / 48f).coerceIn(0f, 1f)
         Column(

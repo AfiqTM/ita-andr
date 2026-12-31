@@ -91,8 +91,6 @@ fun OthersScreen(go: Go) {
                 OtherSection("Academic Tools")
                 Column(Modifier.fillMaxWidth().glowCard()) {
                     OtherRow({ TodoBookGlyph() }, "To-Do List", if (pending == 0) "Nothing to do" else "$pending to do", badge = pending) { go(TodoRoute) }
-                    OtherRow({ OtherIcon(Icons.Outlined.CalendarMonth) }, "Class Timetable",
-                        IMaluumStore.defaultSchedule?.current?.label ?: "From your iMa'luum account") { go(IMaluumTimetableRoute) }
                     OtherRow({ FxGlyph() }, "Final Exam Calculator", "Marks needed in the final exam") { go(CalcRoute) }
                     OtherRow({ DriveGlyph() }, "My Drive", DriveAuth.email ?: "Browse your Google Drive") { go(DriveRoute) }
                     OtherRow({ OtherIcon(Icons.Outlined.CheckCircle) }, "Auto Attendance", AutoAttendanceSummary.subtitle()) { go(AutoAttendanceRoute) }
@@ -112,8 +110,8 @@ fun OthersScreen(go: Go) {
                         else -> "iTa'leem auto sign-in & iMa'luum widgets"
                     }
                     OtherRow({ OtherIcon(Icons.Outlined.Link) }, "Link IIUM Accounts", iiumSub) { go(IMaluumLinkRoute) }
+                    OtherRow({ OtherIcon(Icons.Outlined.Tune) }, "Settings", "Alerts & reading options") { go(PreferencesRoute) }
                     OtherRow({ OtherIcon(Icons.Outlined.Palette) }, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
-                    OtherRow({ OtherIcon(Icons.Outlined.Tune) }, "Preferences", "Alerts & reading options") { go(PreferencesRoute) }
                     OtherRow({ OtherIcon(Icons.Outlined.CloudDownload) }, "Offline support",
                         if (!offline) "Off \u00B7 nothing is saved"
                         else "Opens saved data with no internet" + (if (size.isEmpty()) "" else " \u00B7 $size"),
