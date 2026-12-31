@@ -92,14 +92,12 @@ fun CourseDetailScreen(courseId: Int, title: String, onBack: () -> Unit, go: Go)
                     Box(
                         Modifier
                             .align(Alignment.CenterStart)
-                            .size(36.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(if (ThemeStore.theme.light) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.10f))
-                            .border(0.75.dp, if (ThemeStore.theme.light) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.16f), CircleShape)
                             .clickable(onClick = onBack),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", tint = Theme.txt, modifier = Modifier.size(22.dp))
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", tint = Theme.txt, modifier = Modifier.size(26.dp))
                     }
                     T(
                         title.replace("_", " ").decodedEntities,
