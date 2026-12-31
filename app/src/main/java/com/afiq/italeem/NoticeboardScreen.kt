@@ -216,12 +216,35 @@ private fun DailyKindGlyph(kind: DailyKind, tint: Color, size: Dp = 14.dp) {
     }
 }
 
+private fun formatMahallahShort(r: IMaluumMahallahRecord): String {
+    val shortName = r.mahallah.trim()
+        .replace(Regex("""^mahallah\s+""", RegexOption.IGNORE_CASE), "")
+        .split(Regex("""\s+"""))
+        .firstOrNull { it.isNotBlank() && it != "-" }
+        ?.lowercase(Locale.US)
+        ?.replaceFirstChar { it.titlecase(Locale.US) }
+        .orEmpty()
+    val room = r.room.trim().takeIf { it.isNotEmpty() && it != "-" }.orEmpty()
+    val comp = r.compartment.trim().uppercase(Locale.US).takeIf { it.isNotEmpty() && it != "-" }.orEmpty()
+    val roomCode = when {
+        room.isNotEmpty() && comp.isNotEmpty() && !room.endsWith(comp, ignoreCase = true) -> "$room$comp"
+        room.isNotEmpty() -> room
+        else -> comp
+    }
+    return when {
+        shortName.isNotEmpty() && roomCode.isNotEmpty() -> "$shortName $roomCode"
+        shortName.isNotEmpty() -> shortName
+        roomCode.isNotEmpty() -> "Room $roomCode"
+        else -> "Hostel"
+    }
+}
+
 private fun toolSubtitle(tool: IMaluumTool): String = when (tool) {
     IMaluumTool.TIMETABLE -> IMaluumStore.defaultSchedule?.timetable?.codes?.size?.let { "$it subject${if (it == 1) "" else "s"}" } ?: "Schedule"
     IMaluumTool.CAMS -> IMaluumStore.cams?.courses?.takeIf { it.isNotEmpty() }?.size?.let { "$it course${if (it == 1) "" else "s"}" } ?: "Carry marks"
     IMaluumTool.FINAL_EXAM -> IMaluumStore.exams?.exams?.takeIf { it.isNotEmpty() }?.size?.let { "$it paper${if (it == 1) "" else "s"}" } ?: "Schedule"
     IMaluumTool.RESULT -> IMaluumStore.defaultResult?.summary?.gpa?.takeIf { it.isNotEmpty() }?.let { "GPA $it" } ?: "Grades"
-    IMaluumTool.MAHALLAH -> IMaluumStore.mahallah?.records?.firstOrNull()?.let { if (it.room.isNotEmpty()) "Room ${it.room}" else it.mahallah } ?: "Hostel"
+    IMaluumTool.MAHALLAH -> IMaluumStore.mahallah?.records?.firstOrNull()?.let { formatMahallahShort(it) } ?: "Hostel"
     IMaluumTool.FINANCE -> if (IMaluumStore.hasFinancePdf) "Statement PDF" else "Statement"
 }
 
