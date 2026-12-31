@@ -143,7 +143,7 @@ fun OthersScreen(go: Go) {
                             else -> "v$localVer"
                         }
                         OtherRow(
-                            icon = { OtherIcon(Icons.Outlined.SystemUpdate) },
+                            icon = { OtherIcon(Icons.Filled.SystemUpdate) },
                             title = "Check for updates",
                             subtitle = updSub,
                             middle = {
