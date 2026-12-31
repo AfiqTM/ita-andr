@@ -353,7 +353,7 @@ private fun Bar(value: Double, height: Dp) {
     }
 }
 
-private fun Modifier.card() = this.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Theme.surface)
+private fun Modifier.card() = this.fillMaxWidth().glowCard(14.dp)
 
 @Composable
 private fun StudyContent(plan: StudyPlan, collapsed: Set<String>, setCollapsed: (Set<String>) -> Unit, choose: () -> Unit) {
