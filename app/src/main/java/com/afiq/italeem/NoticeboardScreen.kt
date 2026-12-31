@@ -341,14 +341,15 @@ fun NoticeboardScreen(go: Go) {
     val scroll = rememberScrollState()
     val fade = (scroll.value / 48f).coerceIn(0f, 1f)
     Refreshable({ DailyInfoStore.scanAnnouncements(app.courses.courses) }, Modifier.fillMaxSize()) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .headerTopFade(20.dp, fade)
-                .verticalScroll(scroll)
-                .padding(top = 16.dp, bottom = 16.dp + LocalTabBarInset.current),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .headerTopFade(20.dp, fade)
+                    .verticalScroll(scroll)
+                    .padding(top = 16.dp, bottom = 16.dp + LocalTabBarInset.current),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
             // Header
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -461,21 +462,6 @@ fun NoticeboardScreen(go: Go) {
                         "Cancelled, online, or moved classes from announcements or screenshots show up here.",
                         Theme.muted, 13, align = TextAlign.Center
                     )
-                    if (tabMode == 0) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 28.dp, start = 4.dp, end = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            T("For Samsung Devices", Theme.accent, 13, FontWeight.SemiBold)
-                            T("Open Modes and Routines \u2192 Routines \u2192 create a Manual Routine:", Theme.txt, 12)
-                            T("\u2022 If: Start manually", Theme.muted, 12)
-                            T("\u2022 Then: Take screenshot \u2192 Wait 1 second \u2192 Open app \u2192 iTa'leem (Capture to Noticeboard)", Theme.muted, 12)
-                            T("Install Good Lock (Galaxy Store) \u2192 RegiStar \u2192 Back-Tap action \u2192 Double Tap \u2192 set it to run that Routine.", Theme.muted, 12)
-                            T("(Optional: you can also bind RegiStar \u2192 Side-Key press & hold to the same Routine if you prefer a physical button over back-tap.)", Theme.muted, 11)
-                        }
-                    }
                 }
             } else {
                 groups.forEach { (title, items) ->
@@ -489,6 +475,23 @@ fun NoticeboardScreen(go: Go) {
                             }
                         }
                     }
+                }
+            }
+            }
+            if (groups.isEmpty() && tabMode == 0) {
+                Column(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 16.dp + LocalTabBarInset.current),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    T("For Samsung Devices", Theme.accent, 13, FontWeight.SemiBold)
+                    T("Open Modes and Routines \u2192 Routines \u2192 create a Manual Routine:", Theme.txt, 12)
+                    T("\u2022 If: Start manually", Theme.muted, 12)
+                    T("\u2022 Then: Take screenshot \u2192 Wait 1 second \u2192 Open app \u2192 iTa'leem (Capture to Noticeboard)", Theme.muted, 12)
+                    T("Install Good Lock (Galaxy Store) \u2192 RegiStar \u2192 Back-Tap action \u2192 Double Tap \u2192 set it to run that Routine.", Theme.muted, 12)
+                    T("(Optional: you can also bind RegiStar \u2192 Side-Key press & hold to the same Routine if you prefer a physical button over back-tap.)", Theme.muted, 11)
                 }
             }
         }
