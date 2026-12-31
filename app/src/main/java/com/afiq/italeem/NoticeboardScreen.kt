@@ -480,23 +480,6 @@ fun NoticeboardScreen(go: Go) {
                 }
             }
             }
-            if (groups.isEmpty() && tabMode == 0) {
-                Column(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    T("For Samsung Devices", Theme.accent, 13, FontWeight.SemiBold)
-                    T("Open Modes and Routines \u2192 Routines \u2192 create a Manual Routine:", Theme.txt, 12)
-                    T("\u2022 If: Start manually", Theme.muted, 12)
-                    T("\u2022 Then: Take screenshot \u2192 Wait 1 second \u2192 Open app \u2192 iTa'leem (Capture to Noticeboard)", Theme.muted, 12)
-                    T("Install Good Lock (Galaxy Store) \u2192 RegiStar \u2192 Back-Tap action \u2192 Double Tap \u2192 set it to run that Routine.", Theme.muted, 12)
-                    T("(Optional: you can also bind RegiStar \u2192 Side-Key press & hold to the same Routine if you prefer a physical button over back-tap.)", Theme.muted, 11)
-                }
-            }
         }
     }
 
