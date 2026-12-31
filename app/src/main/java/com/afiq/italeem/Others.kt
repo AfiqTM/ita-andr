@@ -74,51 +74,57 @@ fun OthersScreen(go: Go) {
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), Alignment.CenterStart) { ScreenTitle("Others") }
-        Column(Modifier.fillMaxSize().headerTopFade(24.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current),
-            verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            OtherSection("Account")
-            Column(Modifier.fillMaxWidth().glowCard()) {
-                OtherRow({ OtherIcon(Icons.Outlined.AccountCircle) }, "My Profile", shortName(app.site?.fullname ?: ""), line = false) {
-                    go(UserProfileRoute(app.site?.userid ?: 0, 0, app.site?.fullname ?: "My Profile", app.site?.userpictureurl))
+        Column(Modifier.fillMaxSize().headerTopFade(24.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current),
+            verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OtherSection("Account")
+                Column(Modifier.fillMaxWidth().glowCard()) {
+                    OtherRow({ OtherIcon(Icons.Outlined.AccountCircle) }, "My Profile", shortName(app.site?.fullname ?: ""), line = false) {
+                        go(UserProfileRoute(app.site?.userid ?: 0, 0, app.site?.fullname ?: "My Profile", app.site?.userpictureurl))
+                    }
                 }
             }
 
-            OtherSection("Academic Tools")
-            Column(Modifier.fillMaxWidth().glowCard()) {
-                OtherRow({ TodoBookGlyph() }, "To-Do List", if (pending == 0) "Nothing to do" else "$pending to do", badge = pending) { go(TodoRoute) }
-                OtherRow({ OtherIcon(Icons.Outlined.CalendarMonth) }, "Class Timetable",
-                    IMaluumStore.defaultSchedule?.current?.label ?: "From your iMa'luum account") { go(IMaluumTimetableRoute) }
-                OtherRow({ FxGlyph() }, "Final Exam Calculator", "Marks needed in the final exam") { go(CalcRoute) }
-                OtherRow({ DriveGlyph() }, "My Drive", DriveAuth.email ?: "Browse your Google Drive") { go(DriveRoute) }
-                OtherRow({ OtherIcon(Icons.Outlined.CheckCircle) }, "Auto Attendance", AutoAttendanceSummary.subtitle()) { go(AutoAttendanceRoute) }
-                OtherRow({ OtherIcon(Icons.Outlined.EventAvailable) }, "Study Plan Tracker", StudyPlanSummary.subtitle()) { go(StudyPlanRoute) }
-                OtherRow({ OtherIcon(Icons.Outlined.LibraryBooks) }, "Semester Resources", "Academic calendar, weekly calendar, CS study plan", line = false) { go(SemesterResourcesRoute) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OtherSection("Academic Tools")
+                Column(Modifier.fillMaxWidth().glowCard()) {
+                    OtherRow({ TodoBookGlyph() }, "To-Do List", if (pending == 0) "Nothing to do" else "$pending to do", badge = pending) { go(TodoRoute) }
+                    OtherRow({ OtherIcon(Icons.Outlined.CalendarMonth) }, "Class Timetable",
+                        IMaluumStore.defaultSchedule?.current?.label ?: "From your iMa'luum account") { go(IMaluumTimetableRoute) }
+                    OtherRow({ FxGlyph() }, "Final Exam Calculator", "Marks needed in the final exam") { go(CalcRoute) }
+                    OtherRow({ DriveGlyph() }, "My Drive", DriveAuth.email ?: "Browse your Google Drive") { go(DriveRoute) }
+                    OtherRow({ OtherIcon(Icons.Outlined.CheckCircle) }, "Auto Attendance", AutoAttendanceSummary.subtitle()) { go(AutoAttendanceRoute) }
+                    OtherRow({ OtherIcon(Icons.Outlined.EventAvailable) }, "Study Plan Tracker", StudyPlanSummary.subtitle()) { go(StudyPlanRoute) }
+                    OtherRow({ OtherIcon(Icons.Outlined.LibraryBooks) }, "Semester Resources", "Academic calendar, weekly calendar, CS study plan", line = false) { go(SemesterResourcesRoute) }
+                }
             }
 
-            OtherSection("App Preferences")
-            Column(Modifier.fillMaxWidth().glowCard()) {
-                OtherRow({ OtherIcon(Icons.Outlined.Link) }, "Link iMa'luum Account",
-                    if (IMaluumStore.isLinked) "Linked · ${IMaluumStore.linkedMatric}" else "Timetable, CAMs, Final Exam, Result, MyMahallah & Finance") { go(IMaluumLinkRoute) }
-                OtherRow({ OtherIcon(Icons.Outlined.Palette) }, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
-                OtherRow({ OtherIcon(Icons.Outlined.Tune) }, "Preferences", "Alerts & reading options") { go(PreferencesRoute) }
-                OtherRow({ OtherIcon(Icons.Outlined.CloudDownload) }, "Offline support",
-                    if (!offline) "Off \u00B7 nothing is saved"
-                    else "Opens saved data with no internet" + (if (size.isEmpty()) "" else " \u00B7 $size"),
-                    middle = {
-                        IosToggle(offline) {
-                            offline = it; OfflineCache.enabled = it
-                            if (!it) {
-                                OfflineCache.clear()   // downloaded course files are separate and stay
-                                SyncScheduler.cancelData(Prefs.appContext)
-                            } else {
-                                // switched on: download everything now, then about every 3 days
-                                SyncScheduler.scheduleData(Prefs.appContext)
-                                val uid = app.site?.userid ?: 0
-                                OfflineCache.appScope.launch { tryOrNull { OfflinePrefetch.run(uid, force = true) } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OtherSection("App Preferences")
+                Column(Modifier.fillMaxWidth().glowCard()) {
+                    OtherRow({ OtherIcon(Icons.Outlined.Link) }, "Link iMa'luum Account",
+                        if (IMaluumStore.isLinked) "Linked · ${IMaluumStore.linkedMatric}" else "Timetable, CAMs, Final Exam, Result, MyMahallah & Finance") { go(IMaluumLinkRoute) }
+                    OtherRow({ OtherIcon(Icons.Outlined.Palette) }, "Themes", ThemeStore.theme.title) { go(ThemesRoute) }
+                    OtherRow({ OtherIcon(Icons.Outlined.Tune) }, "Preferences", "Alerts & reading options") { go(PreferencesRoute) }
+                    OtherRow({ OtherIcon(Icons.Outlined.CloudDownload) }, "Offline support",
+                        if (!offline) "Off \u00B7 nothing is saved"
+                        else "Opens saved data with no internet" + (if (size.isEmpty()) "" else " \u00B7 $size"),
+                        middle = {
+                            IosToggle(offline) {
+                                offline = it; OfflineCache.enabled = it
+                                if (!it) {
+                                    OfflineCache.clear()   // downloaded course files are separate and stay
+                                    SyncScheduler.cancelData(Prefs.appContext)
+                                } else {
+                                    // switched on: download everything now, then about every 3 days
+                                    SyncScheduler.scheduleData(Prefs.appContext)
+                                    val uid = app.site?.userid ?: 0
+                                    OfflineCache.appScope.launch { tryOrNull { OfflinePrefetch.run(uid, force = true) } }
+                                }
                             }
-                        }
-                    }) { go(OfflineRoute) }
-                SyncStatusRow()
+                        }) { go(OfflineRoute) }
+                    SyncStatusRow()
+                }
             }
 
             Box(
@@ -138,7 +144,7 @@ fun OthersScreen(go: Go) {
 /** Small uppercase heading above a group of rows */
 @Composable
 internal fun OtherSection(title: String) {
-    T(title.uppercase(), Theme.muted, 13, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp).offset(y = (-8).dp))
+    T(title.uppercase(), Theme.muted, 13, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp))
 }
 
 /** "AFIQ TAUFIQ BIN MUHAMMAD 2412345" -> "Afiq Taufiq bin Muhammad 2412345" */
@@ -377,7 +383,7 @@ fun ThemesScreen(onBack: () -> Unit) {
             }
             // Combined Default card with Dark / Light switch (matching iOS ThemeFamily)
             DefaultThemeCard()
-            for (t in listOf(AppTheme.TERMINAL, AppTheme.NOTEBOOK)) {
+            for (t in listOf(AppTheme.TERMINAL)) {
                 ThemeCard(t, t == ThemeStore.theme) { ThemeStore.select(t) }
             }
         }

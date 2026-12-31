@@ -684,13 +684,89 @@ fun AlertsScreen(go: Go) {
         }
         Refreshable(onRefresh = { load() }, modifier = Modifier.weight(1f).fillMaxWidth().headerTopFade(24.dp)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp + LocalTabBarInset.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (CourseCatalog.courses.isNotEmpty()) {
+                if (CourseCatalog.courses.isNotEmpty() || AppPreferences.mutedCourses.isNotEmpty()) {
                     item {
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Chip("All courses", courseFilter == null) { courseFilter = null }
-                            CourseCatalog.courses.forEach { c ->
-                                val sn = c.subjectName
-                                Chip(sn, courseFilter == sn) { courseFilter = if (courseFilter == sn) null else sn }
+                        val availableCourses = remember(items, CourseCatalog.courses.size) {
+                            CourseCatalog.courses.map { it.subjectName }
+                                .filter { sn -> items.any { n -> ((n.subject ?: "") + " " + (n.smallmessage ?: "")).contains(sn, ignoreCase = true) } }
+                                .distinct()
+                                .sortedBy { it.lowercase() }
+                                .ifEmpty { CourseCatalog.courses.map { it.subjectName }.distinct().sortedBy { it.lowercase() } }
+                        }
+                        var courseMenuOpen by remember { mutableStateOf(false) }
+                        var mutedMenuOpen by remember { mutableStateOf(false) }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (availableCourses.isNotEmpty()) {
+                                val selected = courseFilter != null
+                                Box {
+                                    Row(
+                                        Modifier
+                                            .clip(CircleShape)
+                                            .background(if (selected) Theme.accent else Theme.surface2)
+                                            .border(1.dp, if (selected) Color.Transparent else Theme.line, CircleShape)
+                                            .clickable { courseMenuOpen = true }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        T(courseFilter ?: "All subjects", if (selected) Theme.onAccent else Theme.txt, 13, FontWeight.SemiBold, maxLines = 1)
+                                        Icon(Icons.Filled.ExpandMore, null, tint = if (selected) Theme.onAccent else Theme.txt, modifier = Modifier.size(16.dp))
+                                    }
+                                    DropdownMenu(expanded = courseMenuOpen, onDismissRequest = { courseMenuOpen = false }) {
+                                        DropdownMenuItem(
+                                            text = { T("All subjects", Theme.txt, 14) },
+                                            trailingIcon = { if (courseFilter == null) Icon(Icons.Filled.Check, null, tint = Theme.accent, modifier = Modifier.size(16.dp)) },
+                                            onClick = { courseFilter = null; courseMenuOpen = false }
+                                        )
+                                        availableCourses.forEach { sn ->
+                                            DropdownMenuItem(
+                                                text = { T(sn, Theme.txt, 14) },
+                                                trailingIcon = { if (courseFilter == sn) Icon(Icons.Filled.Check, null, tint = Theme.accent, modifier = Modifier.size(16.dp)) },
+                                                onClick = { courseFilter = sn; courseMenuOpen = false }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (AppPreferences.mutedCourses.isNotEmpty()) {
+                                val mutedList = AppPreferences.mutedCourses.sorted()
+                                Box {
+                                    Row(
+                                        Modifier
+                                            .clip(CircleShape)
+                                            .background(Theme.surface2)
+                                            .border(1.dp, Theme.line, CircleShape)
+                                            .clickable { mutedMenuOpen = true }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Filled.NotificationsOff, null, tint = Theme.muted, modifier = Modifier.size(13.dp))
+                                        T("${mutedList.size} muted", Theme.muted, 12, FontWeight.SemiBold)
+                                    }
+                                    DropdownMenu(expanded = mutedMenuOpen, onDismissRequest = { mutedMenuOpen = false }) {
+                                        mutedList.forEach { name ->
+                                            DropdownMenuItem(
+                                                text = { T("Unmute: $name", Theme.txt, 14) },
+                                                leadingIcon = { Icon(Icons.Filled.Notifications, null, tint = Theme.accent, modifier = Modifier.size(16.dp)) },
+                                                onClick = { mutedMenuOpen = false; AppPreferences.toggleMuteCourse(name) }
+                                            )
+                                        }
+                                        HorizontalDivider(color = Theme.softLine)
+                                        DropdownMenuItem(
+                                            text = { T("Unmute all", Theme.accent, 14, FontWeight.SemiBold) },
+                                            onClick = {
+                                                mutedMenuOpen = false
+                                                mutedList.forEach { AppPreferences.toggleMuteCourse(it) }
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

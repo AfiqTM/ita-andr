@@ -62,7 +62,7 @@ class Palette(
     val glow: Long, val card: CardStyle
 ) {
     companion object {
-        val dark = Palette(0x000000, 0x060606, 0x0b0b0b, 0x0a0a0a, 0x1c1c1c, 0xe6e6e6, 0x9a9a9a, 0xD2B48C, 0x000000,
+        val dark = Palette(0x000000, 0x000000, 0x0b0b0b, 0x0a0a0a, 0x1c1c1c, 0xe6e6e6, 0x9a9a9a, 0xD2B48C, 0x000000,
             0x5fbf7f, 0xe0605a, 0xe0b050, 0x5a9be0, 0x1c1c1c, CardStyle.GLOW)
         val light = Palette(0xF7F4EF, 0xFFFFFF, 0xF1EDE6, 0xEEE9E0, 0xE3DDD2, 0x1F1B16, 0x6B6458, 0x8A6A3B, 0xFFFFFF,
             0x2C8A4B, 0xC23B35, 0x9A6A00, 0x2B6CB0, 0x000000, CardStyle.SOFT)
@@ -100,7 +100,7 @@ enum class AppTheme(
         listOf(0x030303L to 0x1A0605L, 0x050303L to 0x220706L, 0x030303L to 0x140404L,
             0x060303L to 0x260807L, 0x040404L to 0x1E0605L, 0x030202L to 0x160505L));
 
-    val isArchived: Boolean get() = this == RETRO || this == RED_DEAD
+    val isArchived: Boolean get() = this == RETRO || this == RED_DEAD || this == NOTEBOOK
     val isNotebook: Boolean get() = this == NOTEBOOK
 
     // Photo covers: dimmed / tinted per theme (same values as the iOS app)

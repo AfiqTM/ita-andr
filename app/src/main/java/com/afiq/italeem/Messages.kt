@@ -13,7 +13,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -375,9 +378,39 @@ fun ChatThreadScreen(convIdInitial: Int, toUser: Int?, title: String, type: Int,
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    AppField(draft, { draft = it }, "Message", Modifier.weight(1f).onFocusChanged { inputFocused = it.isFocused },
-                        singleLine = false, maxLines = 5, container = Theme.surface2, shape = RoundedCornerShape(20.dp),
-                        keyboard = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences))
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 38.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Theme.surface2)
+                            .border(1.dp, if (inputFocused) Theme.accent else Theme.line, RoundedCornerShape(20.dp))
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (draft.isEmpty()) {
+                            Text(
+                                "Message",
+                                color = Theme.muted.copy(alpha = 0.7f),
+                                fontSize = 15.sp,
+                                fontFamily = bodyFamily(ThemeStore.theme)
+                            )
+                        }
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            modifier = Modifier.fillMaxWidth().onFocusChanged { inputFocused = it.isFocused },
+                            singleLine = false,
+                            maxLines = 5,
+                            textStyle = TextStyle(
+                                color = Theme.txt,
+                                fontSize = 15.sp,
+                                fontFamily = bodyFamily(ThemeStore.theme)
+                            ),
+                            cursorBrush = SolidColor(Theme.accent),
+                            keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences)
+                        )
+                    }
                     val focus = androidx.compose.ui.platform.LocalFocusManager.current
                     if (inputFocused) IconButton({ focus.clearFocus() }, Modifier.size(40.dp).clip(CircleShape).background(Theme.surface2)) {
                         Icon(Icons.Filled.KeyboardHide, "Hide keyboard", tint = Theme.accent)

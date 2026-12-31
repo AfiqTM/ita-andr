@@ -1,5 +1,6 @@
 package com.afiq.italeem
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -129,10 +130,23 @@ fun PreferencesScreen(onBack: () -> Unit) {
                         Modifier.fillMaxWidth().padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        val strengthPct = kotlin.math.round(AppPreferences.courseTitleStrength * 100).toInt()
+                        val isStrengthDefault = strengthPct == 100
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 T("Title text opacity", Theme.txt, 15, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                T("${kotlin.math.round(AppPreferences.courseTitleStrength * 100).toInt()}%", Theme.muted, 13)
+                                if (isStrengthDefault) {
+                                    T("$strengthPct% · Default", Theme.muted, 13)
+                                } else {
+                                    T("$strengthPct%", Theme.txt, 13, FontWeight.SemiBold)
+                                    T(
+                                        "Reset (100%)",
+                                        Theme.accent,
+                                        12,
+                                        FontWeight.SemiBold,
+                                        modifier = Modifier.clickable { AppPreferences.updateTitleStrength(1.0f) }
+                                    )
+                                }
                             }
                             androidx.compose.material3.Slider(
                                 value = AppPreferences.courseTitleStrength,
@@ -145,10 +159,23 @@ fun PreferencesScreen(onBack: () -> Unit) {
                                 )
                             )
                         }
+                        val codeSizePt = kotlin.math.round(AppPreferences.courseCodeSize).toInt()
+                        val isCodeSizeDefault = codeSizePt == 22
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 T("Course code size", Theme.txt, 15, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                T("${kotlin.math.round(AppPreferences.courseCodeSize).toInt()} pt", Theme.muted, 13)
+                                if (isCodeSizeDefault) {
+                                    T("$codeSizePt pt · Default", Theme.muted, 13)
+                                } else {
+                                    T("$codeSizePt pt", Theme.txt, 13, FontWeight.SemiBold)
+                                    T(
+                                        "Reset (22 pt)",
+                                        Theme.accent,
+                                        12,
+                                        FontWeight.SemiBold,
+                                        modifier = Modifier.clickable { AppPreferences.updateCodeSize(22f) }
+                                    )
+                                }
                             }
                             androidx.compose.material3.Slider(
                                 value = AppPreferences.courseCodeSize,

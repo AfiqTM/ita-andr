@@ -561,46 +561,81 @@ object IMaluumClient {
         login(creds.first, creds.second)
     }
 
-    private suspend fun fetchString(url: String, headers: Map<String, String> = emptyMap()): Pair<Int, String> =
+    private suspend fun fetchWithMeta(url: String, headers: Map<String, String> = emptyMap()): Triple<Int, String, String> =
         withContext(Dispatchers.IO) {
             val b = Request.Builder().url(url).header("User-Agent", UA)
             headers.forEach { (k, v) -> b.header(k, v) }
             http.newCall(b.build()).execute().use { res ->
-                res.code to (res.body?.string().orEmpty())
+                Triple(res.code, res.request.url.toString(), res.body?.string().orEmpty())
             }
         }
 
-    private suspend fun fetchHtmlAuthed(path: String): String {
-        ensureSession()
-        val url = if (path.startsWith("http")) path else "$BASE$path"
-        var (code, html) = fetchString(url)
-        if (code == 429) throw IMaluumException("iMa'luum is rate-limiting requests (HTTP 429).", isRateLimited = true)
-        if (isLoginLanding(url, html)) {
-            ensureSession(force = true)
-            val second = fetchString(url)
-            code = second.first; html = second.second
-            if (code == 429) throw IMaluumException("iMa'luum is rate-limiting requests (HTTP 429).", isRateLimited = true)
-        }
-        return html
+    private suspend fun fetchString(url: String, headers: Map<String, String> = emptyMap()): Pair<Int, String> {
+        val (code, _, body) = fetchWithMeta(url, headers)
+        return code to body
     }
 
+    private suspend fun authedGet(path: String, headers: Map<String, String> = emptyMap(), allowRetry: Boolean = true): Triple<Int, String, String> {
+        ensureSession()
+        val url = if (path.startsWith("http")) path else "$BASE$path"
+        var (code, finalUrl, body) = fetchWithMeta(url, headers)
+        if (code == 429) {
+            if (allowRetry) {
+                delay(2_500L)
+                return authedGet(path, headers, allowRetry = false)
+            }
+            throw IMaluumException("iMa'luum is rate-limiting requests (HTTP 429).", isRateLimited = true)
+        }
+        if (isLoginLanding(finalUrl, body.take(2048)) || code == 401 || code == 419) {
+            isAuthenticated = false
+            if (allowRetry && IMaluumStore.mode == IMaluumMode.AUTO_LOGIN) {
+                ensureSession(force = true)
+                return authedGet(path, headers, allowRetry = false)
+            }
+            throw IMaluumException("Session expired.")
+        }
+        return Triple(code, finalUrl, body)
+    }
+
+    private suspend fun fetchHtmlAuthed(path: String): String = authedGet(path).third
+
+    private fun extractAttr(attr: String, inHtml: String): String? =
+        firstMatch(inHtml, """\b${Regex.escape(attr)}\s*=\s*["']([^"']*)["']""")
+
+    private fun extractMetaContent(name: String, inHtml: String): String? =
+        firstMatch(inHtml, """<meta[^>]*name\s*=\s*["']${Regex.escape(name)}["'][^>]*content\s*=\s*["']([^"']+)["']""")
+            ?: firstMatch(inHtml, """<meta[^>]*content\s*=\s*["']([^"']+)["'][^>]*name\s*=\s*["']${Regex.escape(name)}["']""")
+
     suspend fun fetchSchedule(term: IMaluumTerm? = null): IMaluumScheduleSnapshot {
-        val pageHtml = fetchHtmlAuthed("/MyAcademic/schedule")
-        val csrf = firstMatch(pageHtml, """name=["']csrf-token["'][^>]*content=["']([^"']+)["']""")
-            ?: firstMatch(pageHtml, """content=["']([^"']+)["'][^>]*name=["']csrf-token["']""")
-        val xsrf = cookieValue("XSRF-TOKEN")?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
         val query = if (term != null && term.ses.isNotEmpty() && term.sem.isNotEmpty()) {
             "?ses=${URLEncoder.encode(term.ses, "UTF-8")}&sem=${URLEncoder.encode(term.sem, "UTF-8")}"
         } else ""
+        val (_, resolvedPageUrl, pageHtml) = authedGet("/MyAcademic/schedule$query")
+
+        // Port of iOS fetchSchedule: extract #schedule-app data-token and data-endpoint
+        val appTag = Regex("""<[^>]*\bid\s*=\s*["']schedule-app["'][^>]*>""", RegexOption.IGNORE_CASE)
+            .find(pageHtml)?.value ?: pageHtml
+        val token = extractAttr("data-token", appTag) ?: extractAttr("data-token", pageHtml) ?: ""
+        val rawEndpoint = (extractAttr("data-endpoint", appTag) ?: extractAttr("data-endpoint", pageHtml))
+            ?.replace("&amp;", "&")
+        val endpointUrl = when {
+            !rawEndpoint.isNullOrEmpty() -> runCatching {
+                java.net.URL(java.net.URL(resolvedPageUrl), rawEndpoint).toString()
+            }.getOrDefault("$BASE/MyAcademic/schedule/data$query")
+            else -> "$BASE/MyAcademic/schedule/data$query"
+        }
+
+        val csrf = extractMetaContent("csrf-token", pageHtml) ?: ""
+        val xsrf = cookieValue("XSRF-TOKEN")?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
         val hdrs = buildMap {
-            put("Accept", "application/json, text/plain, */*")
             put("X-Requested-With", "XMLHttpRequest")
-            put("Referer", "$BASE/MyAcademic/schedule")
-            if (!csrf.isNullOrEmpty()) put("X-CSRF-TOKEN", csrf)
+            put("Accept", "application/json")
+            put("Referer", resolvedPageUrl)
+            if (token.isNotEmpty()) put("X-Page-Token", token)
+            if (csrf.isNotEmpty()) put("X-CSRF-TOKEN", csrf)
             if (!xsrf.isNullOrEmpty()) put("X-XSRF-TOKEN", xsrf)
         }
-        val (code, body) = fetchString("$BASE/MyAcademic/schedule/data$query", hdrs)
-        if (code == 429) throw IMaluumException("iMa'luum is rate-limiting requests (HTTP 429).", isRateLimited = true)
+        val (_, _, body) = authedGet(endpointUrl, hdrs)
         val snap = parseScheduleJson(body, term)
         IMaluumStore.saveSchedule(snap, isDefault = term == null)
         return snap
